@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { Edit3, Plus, Trash2, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, Plus, Trash2, Upload, X } from 'lucide-react';
 import { api } from '../lib/api';
 import type { BootstrapSnapshot, UserAccount } from '../types/simsar';
+import { ImportExcelModal } from './ImportExcelModal';
 
 export type MasterType = 'ruangan' | 'kategori' | 'sumber-dana' | 'kepemilikan';
 
@@ -58,6 +59,8 @@ export function MasterDataView({
   const [ket, setKet] = useState('');
   const [aktif, setAktif] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
 
   const meta = META[type];
 
@@ -174,41 +177,92 @@ export function MasterDataView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="simsar-hero rounded-2xl p-5 lg:p-6 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="text-xs font-medium text-violet-200/90">Referensi Data Utama</div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
             {meta.title}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">{meta.subtitle}</p>
+          <p className="mt-1 text-sm text-violet-100/85">{meta.subtitle}</p>
         </div>
-        {canEdit && (
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
-            onClick={openAdd}
-            className="h-9 px-4 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            disabled={excelBusy}
+            onClick={async () => {
+              setExcelBusy(true);
+              try {
+                await api.downloadExportExcel(type);
+                onNotify(`${meta.title} berhasil diekspor ke Excel (.xlsx).`, 'success');
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Gagal mengekspor Excel.', 'error');
+              } finally {
+                setExcelBusy(false);
+              }
+            }}
+            className="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
           >
-            <Plus className="w-3.5 h-3.5" />
-            {meta.addLabel}
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Export Excel
           </button>
-        )}
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                disabled={excelBusy}
+                onClick={async () => {
+                  setExcelBusy(true);
+                  try {
+                    await api.downloadImportTemplate(type);
+                    onNotify('Template Excel (.xlsx) berhasil diunduh.', 'success');
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : 'Gagal mengunduh template.', 'error');
+                  } finally {
+                    setExcelBusy(false);
+                  }
+                }}
+                className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/40 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Template Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="h-9 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shadow-sm"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Import Excel
+              </button>
+              <button
+                type="button"
+                onClick={openAdd}
+                className="h-9 px-4 rounded-xl bg-white hover:bg-violet-50 text-[#2b1463] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                {meta.addLabel}
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="simsar-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-xs font-medium text-slate-500">
-                {type !== 'kepemilikan' && <th className="py-2.5 px-4">Kode</th>}
-                <th className="py-2.5 px-4">Nama</th>
-                {type === 'ruangan' && <th className="py-2.5 px-4">Gedung / Unit</th>}
-                {type === 'ruangan' && <th className="py-2.5 px-4">Penanggung Jawab</th>}
-                {type !== 'ruangan' && <th className="py-2.5 px-4">Keterangan</th>}
-                <th className="py-2.5 px-4 text-right">Dipakai</th>
-                <th className="py-2.5 px-4">Status</th>
-                {canEdit && <th className="py-2.5 px-4 text-right">Aksi</th>}
+              <tr className="simsar-thead text-left text-xs font-semibold">
+                {type !== 'kepemilikan' && <th className="py-3 px-4">Kode</th>}
+                <th className="py-3 px-4">Nama</th>
+                {type === 'ruangan' && <th className="py-3 px-4">Gedung / Unit</th>}
+                {type === 'ruangan' && <th className="py-3 px-4">Penanggung Jawab</th>}
+                {type !== 'ruangan' && <th className="py-3 px-4">Keterangan</th>}
+                <th className="py-3 px-4 text-right">Dipakai</th>
+                <th className="py-3 px-4">Status</th>
+                {canEdit && <th className="py-3 px-4 text-right">Aksi</th>}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200/70">
               {rows.map((row) => {
                 const r = row as unknown as Record<string, unknown>;
                 const id = Number(r.id);
@@ -218,7 +272,7 @@ export function MasterDataView({
                 );
                 const usage = countUsage(id);
                 return (
-                  <tr key={id} className="hover:bg-slate-50">
+                  <tr key={id} className="even:bg-[#f6f8fd] hover:bg-[#ede9fe]/55 transition-colors">
                     {type !== 'kepemilikan' && (
                       <td className="py-2.5 px-4 font-mono text-xs font-medium text-slate-700 whitespace-nowrap">
                         {code}
@@ -290,14 +344,14 @@ export function MasterDataView({
             className="w-full max-w-md bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="font-display font-bold text-slate-900">
+            <div className="px-5 py-4 simsar-hero text-white flex items-center justify-between">
+              <h2 className="font-display font-bold">
                 {editingId ? 'Edit Data Master' : meta.addLabel}
               </h2>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                className="p-1 text-violet-100 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -398,6 +452,16 @@ export function MasterDataView({
             </form>
           </div>
         </div>
+      )}
+
+      {importOpen && (
+        <ImportExcelModal
+          target={type}
+          title={meta.title}
+          onClose={() => setImportOpen(false)}
+          onSnapshotUpdate={onSnapshotUpdate}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

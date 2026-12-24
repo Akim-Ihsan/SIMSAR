@@ -19,6 +19,51 @@ export interface ScanNotaResponse {
   items: ScannedNotaItem[];
 }
 
+export type ImportTarget =
+  | 'ruangan'
+  | 'kategori'
+  | 'sumber-dana'
+  | 'kepemilikan'
+  | 'inventaris';
+
+export type DuplicateMode = 'skip' | 'update';
+
+export interface ImportPreviewRow {
+  rowNumber: number;
+  status: 'baru' | 'update' | 'duplikat' | 'error';
+  keyLabel: string;
+  title: string;
+  detail: string;
+  message: string;
+}
+
+export interface ImportPreviewResponse {
+  target: ImportTarget;
+  filename: string;
+  totalRows: number;
+  summary: {
+    baru: number;
+    update: number;
+    duplikat: number;
+    error: number;
+  };
+  warnings: string[];
+  rows: ImportPreviewRow[];
+}
+
+export interface ImportCommitResponse {
+  summary: {
+    target: ImportTarget;
+    created: number;
+    updated: number;
+    skipped: number;
+    errors: number;
+    barcodesGenerated: number;
+    sampleErrors: string[];
+  };
+  snapshot: BootstrapSnapshot;
+}
+
 let sessionToken: string | null = null;
 
 export function setSessionToken(token: string | null): void {
@@ -235,4 +280,28 @@ export const api = {
       '/api/admin/backup',
       `simsar-backup-${new Date().toISOString().slice(0, 10)}.json`
     ),
+
+  downloadImportTemplate: (target: ImportTarget) =>
+    downloadProtectedFile(`/api/import/template/${target}`, `template-import-${target}.xlsx`),
+  downloadExportExcel: (target: ImportTarget) =>
+    downloadProtectedFile(
+      `/api/export/${target}.xlsx`,
+      `simsar-${target}-${new Date().toISOString().slice(0, 10)}.xlsx`
+    ),
+  previewImport: (
+    target: ImportTarget,
+    body: { filename: string; dataUrl: string; duplicateMode: DuplicateMode }
+  ) =>
+    request<ImportPreviewResponse>(`/api/import/${target}/preview`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  commitImport: (
+    target: ImportTarget,
+    body: { filename: string; dataUrl: string; duplicateMode: DuplicateMode }
+  ) =>
+    request<ImportCommitResponse>(`/api/import/${target}/commit`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 };

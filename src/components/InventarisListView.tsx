@@ -3,11 +3,13 @@ import {
   ArrowRightLeft,
   Check,
   Download,
+  FileSpreadsheet,
   LayoutGrid,
   List,
   Plus,
   Printer,
   Search,
+  Upload,
   X,
 } from 'lucide-react';
 import { api, downloadCsv } from '../lib/api';
@@ -19,6 +21,7 @@ import {
   type Inventaris,
   type UserAccount,
 } from '../types/simsar';
+import { ImportExcelModal } from './ImportExcelModal';
 
 type ViewMode = 'table' | 'room' | 'category' | 'grid';
 
@@ -59,6 +62,8 @@ export function InventarisListView({
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [excelBusy, setExcelBusy] = useState(false);
 
   useEffect(() => {
     if (initialRoomFilter) {
@@ -243,53 +248,103 @@ export function InventarisListView({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="simsar-hero rounded-2xl p-5 lg:p-6 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="text-xs font-medium text-violet-200/90">Manajemen Aset Sekolah</div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
             Data Inventaris
           </h1>
-          <p className="mt-1 text-sm text-slate-600 tabular-nums">
-            Menampilkan <strong>{filtered.length}</strong> jenis ({totalUnitsFiltered.toLocaleString('id-ID')} unit · {formatRupiah(totalValueFiltered)}).
+          <p className="mt-1 text-sm text-violet-100/85 tabular-nums">
+            Menampilkan <strong className="text-white">{filtered.length}</strong> jenis (
+            {totalUnitsFiltered.toLocaleString('id-ID')} unit · {formatRupiah(totalValueFiltered)}).
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
+          <button
+            type="button"
+            disabled={excelBusy}
+            onClick={async () => {
+              setExcelBusy(true);
+              try {
+                await api.downloadExportExcel('inventaris');
+                onNotify('Data inventaris berhasil diekspor ke Excel (.xlsx).', 'success');
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Gagal mengekspor Excel.', 'error');
+              } finally {
+                setExcelBusy(false);
+              }
+            }}
+            className="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Export Excel
+          </button>
           <button
             type="button"
             onClick={() => handleExportCsv(filtered)}
-            className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            Export CSV
+            CSV
           </button>
           {canManage && (
-            <button
-              type="button"
-              onClick={onOpenAdd}
-              className="h-9 px-3.5 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              Tambah Barang
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={excelBusy}
+                onClick={async () => {
+                  setExcelBusy(true);
+                  try {
+                    await api.downloadImportTemplate('inventaris');
+                    onNotify('Template Excel inventaris (dengan sheet Referensi Master) berhasil diunduh.', 'success');
+                  } catch (err) {
+                    onNotify(err instanceof Error ? err.message : 'Gagal mengunduh template.', 'error');
+                  } finally {
+                    setExcelBusy(false);
+                  }
+                }}
+                className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 border border-emerald-400/40 text-xs font-semibold text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Template Excel
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportOpen(true)}
+                className="h-9 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors shadow-sm"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Import Excel
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAdd}
+                className="h-9 px-4 rounded-xl bg-white hover:bg-violet-50 text-[#2b1463] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Tambah Barang
+              </button>
+            </>
           )}
         </div>
       </div>
 
       {/* Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <div className="simsar-card p-4 space-y-3">
         <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
           <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#5b21b6] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari kode, nama barang, merk, nomor seri, atau PJ..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#4F39B8]/25 focus:border-[#4F39B8]"
+              className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-300 bg-[#f6f8fd] focus:bg-white text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#5b21b6]/25 focus:border-[#5b21b6]"
             />
           </div>
 
           {/* Segmented view mode switcher */}
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100 shrink-0 self-start lg:self-auto">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#e6eaf6] shrink-0 self-start lg:self-auto">
             {(
               [
                 ['table', 'Tabel', List],
@@ -302,10 +357,10 @@ export function InventarisListView({
                 key={key}
                 type="button"
                 onClick={() => setViewMode(key)}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                   viewMode === key
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-[#5b21b6] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/60 hover:text-[#1e1145]'
                 }`}
               >
                 {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -456,42 +511,42 @@ export function InventarisListView({
 
       {/* Content */}
       {filtered.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
-          <div className="text-sm font-semibold text-slate-900">Tidak ada barang ditemukan</div>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="simsar-card p-10 text-center">
+          <div className="text-sm font-bold text-slate-900">Tidak ada barang ditemukan</div>
+          <p className="mt-1 text-xs text-slate-600">
             {snapshot.inventaris.length === 0
               ? 'Belum ada data inventaris yang tercatat. Klik "Tambah Barang" untuk memulai.'
               : 'Coba ubah kata kunci pencarian atau reset filter.'}
           </p>
         </div>
       ) : viewMode === 'table' ? (
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="simsar-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/80 text-left text-xs font-medium text-slate-500">
+                <tr className="simsar-thead text-left text-xs font-semibold">
                   {canManage && (
-                    <th className="py-2.5 pl-4 pr-2 w-10">
+                    <th className="py-3 pl-4 pr-2 w-10">
                       <input
                         type="checkbox"
                         checked={filtered.length > 0 && selectedIds.length === filtered.length}
                         onChange={toggleAllVisible}
                         aria-label="Pilih semua baris"
-                        className="rounded border-slate-300 text-[#4F39B8] focus:ring-[#4F39B8]"
+                        className="rounded border-violet-300 text-[#5b21b6] focus:ring-violet-300"
                       />
                     </th>
                   )}
-                  <th className="py-2.5 px-3">Kode</th>
-                  <th className="py-2.5 px-3">Nama Barang</th>
-                  <th className="py-2.5 px-3">Ruangan</th>
-                  <th className="py-2.5 px-3 text-right">Jml</th>
-                  <th className="py-2.5 px-3">Kondisi</th>
-                  <th className="py-2.5 px-3">Pelacakan</th>
-                  <th className="py-2.5 px-3 text-right">Nilai</th>
-                  <th className="py-2.5 px-4">Verifikasi</th>
+                  <th className="py-3 px-3">Kode</th>
+                  <th className="py-3 px-3">Nama Barang</th>
+                  <th className="py-3 px-3">Ruangan</th>
+                  <th className="py-3 px-3 text-right">Jml</th>
+                  <th className="py-3 px-3">Kondisi</th>
+                  <th className="py-3 px-3">Pelacakan</th>
+                  <th className="py-3 px-3 text-right">Nilai</th>
+                  <th className="py-3 px-4">Verifikasi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200/70">
                 {filtered.map((item) => {
                   const room = snapshot.ruangan.find((r) => r.id === item.ruangan_id);
                   const kat = snapshot.kategori.find((k) => k.id === item.kategori_id);
@@ -505,8 +560,10 @@ export function InventarisListView({
                     <tr
                       key={item.id}
                       onClick={() => onSelectItem(item.id)}
-                      className={`hover:bg-slate-50 cursor-pointer transition-colors ${
-                        checked ? 'bg-[#F3F1FC]/60' : ''
+                      className={`cursor-pointer transition-colors ${
+                        checked
+                          ? 'bg-[#ede9fe]'
+                          : 'even:bg-[#f6f8fd] hover:bg-[#ede9fe]/60'
                       }`}
                     >
                       {canManage && (
@@ -584,7 +641,7 @@ export function InventarisListView({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectItem(item.id)}
-                className="bg-white border border-slate-200 hover:border-slate-300 rounded-xl overflow-hidden text-left flex flex-col cursor-pointer transition-colors"
+                className="simsar-card hover:border-[#6d28d9]/50 hover:-translate-y-0.5 overflow-hidden text-left flex flex-col cursor-pointer transition-all"
               >
                 {foto && (
                   <img
@@ -596,19 +653,19 @@ export function InventarisListView({
                 )}
                 <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div>
-                    <div className="text-[11px] font-mono text-slate-500">
+                    <div className="text-[11px] font-mono font-semibold text-[#5b21b6]">
                       {item.kode_inventaris} · {kat?.kode_kategori || '-'}
                     </div>
-                    <div className="mt-1 font-display font-semibold text-slate-900 leading-snug">
+                    <div className="mt-1 font-display font-bold text-slate-900 leading-snug">
                       {item.nama_barang}
                     </div>
-                    <div className="mt-1 text-xs text-slate-500">
+                    <div className="mt-1 text-xs text-slate-600">
                       {[item.merk, item.tipe_model].filter(Boolean).join(' · ') || 'Spesifikasi belum diisi'}
                     </div>
                   </div>
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                    <span className="text-slate-600 truncate pr-2">{room?.nama_ruangan || '-'}</span>
-                    <span className={`font-medium shrink-0 tabular-nums ${style.text}`}>
+                  <div className="pt-3 border-t border-slate-200/80 flex items-center justify-between text-xs">
+                    <span className="text-slate-700 font-medium truncate pr-2">{room?.nama_ruangan || '-'}</span>
+                    <span className={`font-semibold shrink-0 tabular-nums ${style.text}`}>
                       {item.jumlah} unit · {item.kondisi}
                     </span>
                   </div>
@@ -623,14 +680,14 @@ export function InventarisListView({
             const sumUnits = items.reduce((a, b) => a + b.jumlah, 0);
             const sumValue = items.reduce((a, b) => a + b.nilai_perolehan, 0);
             return (
-              <div key={groupName} className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-                <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
-                  <div className="font-display font-semibold text-sm text-slate-900">{groupName}</div>
-                  <div className="text-xs text-slate-600 font-mono tabular-nums">
+              <div key={groupName} className="simsar-card overflow-hidden">
+                <div className="px-5 py-3 simsar-thead flex items-center justify-between gap-3">
+                  <div className="font-display font-bold text-sm text-white">{groupName}</div>
+                  <div className="text-xs text-violet-200 font-mono tabular-nums">
                     {items.length} jenis · {sumUnits} unit · {formatRupiah(sumValue)}
                   </div>
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-200/70">
                   {items.map((item) => {
                     const style = KONDISI_STYLES[item.kondisi];
                     return (
@@ -663,6 +720,16 @@ export function InventarisListView({
             );
           })}
         </div>
+      )}
+
+      {importOpen && (
+        <ImportExcelModal
+          target="inventaris"
+          title="Data Inventaris"
+          onClose={() => setImportOpen(false)}
+          onSnapshotUpdate={onSnapshotUpdate}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

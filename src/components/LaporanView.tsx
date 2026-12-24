@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Download, FileText, Loader2, Printer } from 'lucide-react';
 import { downloadCsv } from '../lib/api';
+import { downloadLaporanPdf } from '../lib/pdf';
 import { formatDateId, formatRupiah, type BootstrapSnapshot } from '../types/simsar';
+import { KopSuratResmi } from './KopSuratResmi';
 
 interface LaporanViewProps {
   snapshot: BootstrapSnapshot;
@@ -17,6 +19,7 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
   const [sumberDanaId, setSumberDanaId] = useState('all');
   const [kepemilikanId, setKepemilikanId] = useState('all');
   const [tahun, setTahun] = useState('all');
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   const years = useMemo(() => {
     const set = new Set<number>();
@@ -96,30 +99,73 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
     onNotify(`Laporan berisi ${rows.length} baris berhasil diekspor.`, 'success');
   }
 
+  function buildFilterInfo(): string {
+    const parts: string[] = [];
+    if (ruanganId !== 'all') {
+      const r = snapshot.ruangan.find((x) => String(x.id) === ruanganId);
+      if (r) parts.push(`Ruangan: ${r.nama_ruangan}`);
+    }
+    if (kategoriId !== 'all') {
+      const k = snapshot.kategori.find((x) => String(x.id) === kategoriId);
+      if (k) parts.push(`Kategori: ${k.nama_kategori}`);
+    }
+    if (kondisi !== 'all') parts.push(`Kondisi: ${kondisi}`);
+    if (statusFisik !== 'all') parts.push(`Status Fisik: ${statusFisik}`);
+    if (statusInv !== 'all') parts.push(`Status: ${statusInv}`);
+    if (tahun !== 'all') parts.push(`Tahun: ${tahun}`);
+    return parts.join(', ');
+  }
+
+  async function handleDownloadPdf() {
+    setPdfBusy(true);
+    try {
+      const filename = await downloadLaporanPdf(snapshot, rows, rekap, buildFilterInfo());
+      onNotify(`PDF resmi siap cetak diunduh (${filename}).`, 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Gagal membuat PDF laporan.', 'error');
+    } finally {
+      setPdfBusy(false);
+    }
+  }
+
+  function handlePrint() {
+    window.print();
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 no-print">
+      <div className="simsar-hero rounded-2xl p-5 lg:p-6 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4 no-print">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="text-xs font-medium text-violet-200/90">Rekapitulasi &amp; Ekspor</div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
             Laporan Inventaris
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-violet-100/85">
             Filter menyeluruh, ekspor spreadsheet CSV, dan cetak laporan resmi lengkap dengan kop sekolah.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             type="button"
             onClick={handleExport}
-            className="h-9 px-3.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            Export Excel (CSV)
+            Export CSV
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="h-9 px-4 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            disabled={pdfBusy}
+            onClick={() => void handleDownloadPdf()}
+            className="h-9 px-3.5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+          >
+            {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+            Unduh PDF Resmi
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="h-9 px-4 rounded-xl bg-white hover:bg-violet-50 text-[#2b1463] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
           >
             <Printer className="w-3.5 h-3.5" />
             Cetak Laporan Resmi
@@ -128,7 +174,7 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
       </div>
 
       {/* Filters */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 no-print">
+      <div className="simsar-card p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5 no-print">
         <select value={ruanganId} onChange={(e) => setRuanganId(e.target.value)} className="h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs">
           <option value="all">Semua Ruangan</option>
           {snapshot.ruangan.map((r) => (
@@ -179,94 +225,85 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
       </div>
 
       {/* Printable Report Surface */}
-      <div className="bg-white border border-slate-200 rounded-xl p-6 lg:p-8 print-surface space-y-6">
-        {/* Official school header (shown clearly on print, subtle on screen) */}
-        <div className="hidden print:flex items-center gap-4 border-b-2 border-slate-900 pb-4">
-          <img
-            src="/images/logo-sekolah.png"
-            alt="Logo SMKN 1 Geger"
-            referrerPolicy="no-referrer"
-            className="w-16 h-16 object-contain"
-          />
-          <div className="text-center flex-1">
-            <div className="text-xs font-semibold uppercase">
-              Pemerintah Provinsi Jawa Timur · Dinas Pendidikan
-            </div>
-            <div className="font-display text-xl font-bold">SMK Negeri 1 Geger</div>
-            <div className="text-xs">
-              Laporan Rekapitulasi Inventaris Sarana dan Prasarana · Dicetak {formatDateId(new Date().toISOString())}
-            </div>
+      <div className="simsar-card p-6 lg:p-8 print-surface space-y-6">
+        <KopSuratResmi />
+        <div className="text-center -mt-2">
+          <h2 className="font-display text-base sm:text-lg font-bold tracking-wide uppercase text-slate-900">
+            Laporan Rekapitulasi Inventaris Sarana dan Prasarana
+          </h2>
+          <div className="text-xs text-slate-600 mt-0.5 tabular-nums">
+            Dicetak tanggal {formatDateId(new Date().toISOString())}
           </div>
         </div>
 
         {/* Summary strip */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 pb-5 border-b border-slate-200 tabular-nums">
-          <div>
-            <div className="text-[11px] text-slate-500">Total Unit</div>
-            <div className="text-xl font-display font-bold text-slate-900">{rekap.totalUnit}</div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pb-5 border-b border-slate-200 tabular-nums">
+          <div className="rounded-xl bg-[#f3f5fc] print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-slate-600">Total Unit</div>
+            <div className="text-xl font-display font-extrabold text-[#1e1145]">{rekap.totalUnit}</div>
           </div>
-          <div>
-            <div className="text-[11px] text-slate-500">Baik</div>
-            <div className="text-xl font-display font-bold text-emerald-700">{rekap.baik}</div>
+          <div className="rounded-xl bg-emerald-50 print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-emerald-800">Baik</div>
+            <div className="text-xl font-display font-extrabold text-emerald-700">{rekap.baik}</div>
           </div>
-          <div>
-            <div className="text-[11px] text-slate-500">Rusak Ringan</div>
-            <div className="text-xl font-display font-bold text-amber-700">{rekap.rr}</div>
+          <div className="rounded-xl bg-amber-50 print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-amber-800">Rusak Ringan</div>
+            <div className="text-xl font-display font-extrabold text-amber-700">{rekap.rr}</div>
           </div>
-          <div>
-            <div className="text-[11px] text-slate-500">Rusak Berat</div>
-            <div className="text-xl font-display font-bold text-red-700">{rekap.rb}</div>
+          <div className="rounded-xl bg-rose-50 print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-rose-800">Rusak Berat</div>
+            <div className="text-xl font-display font-extrabold text-rose-700">{rekap.rb}</div>
           </div>
-          <div>
-            <div className="text-[11px] text-slate-500">Hilang</div>
-            <div className="text-xl font-display font-bold text-slate-900">{rekap.hilang}</div>
+          <div className="rounded-xl bg-slate-100 print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-slate-600">Hilang</div>
+            <div className="text-xl font-display font-extrabold text-slate-900">{rekap.hilang}</div>
           </div>
-          <div>
-            <div className="text-[11px] text-slate-500">Total Nilai</div>
-            <div className="text-lg font-display font-bold text-slate-900">
+          <div className="rounded-xl bg-[#ede9fe] print:bg-transparent p-3 print:p-0">
+            <div className="text-[11px] font-semibold text-[#461b8d]">Total Nilai</div>
+            <div className="text-base font-display font-extrabold text-[#2b1463]">
               {formatRupiah(rekap.nilai)}
             </div>
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+        <div className="overflow-x-auto print-overflow-visible rounded-lg border border-slate-200/80 print:border-0">
+          <table className="w-full text-xs print:border-collapse print:border print:border-slate-400">
             <thead>
-              <tr className="border-b border-slate-300 text-left font-semibold text-slate-600">
-                <th className="py-2 pr-3">Kode</th>
-                <th className="py-2 px-2">Nama Barang</th>
-                <th className="py-2 px-2">Kategori</th>
-                <th className="py-2 px-2">Ruangan</th>
-                <th className="py-2 px-2 text-right">Jml</th>
-                <th className="py-2 px-2">Kondisi</th>
-                <th className="py-2 px-2">Tahun</th>
-                <th className="py-2 pl-2 text-right">Nilai Perolehan</th>
+              <tr className="simsar-thead text-left font-semibold">
+                <th className="py-2.5 px-3 print:border print:border-slate-400">Kode</th>
+                <th className="py-2.5 px-2 print:border print:border-slate-400">Nama Barang</th>
+                <th className="py-2.5 px-2 print:border print:border-slate-400">Kategori</th>
+                <th className="py-2.5 px-2 print:border print:border-slate-400">Ruangan</th>
+                <th className="py-2.5 px-2 text-right print:border print:border-slate-400">Jml</th>
+                <th className="py-2.5 px-2 print:border print:border-slate-400">Kondisi</th>
+                <th className="py-2.5 px-2 print:border print:border-slate-400">Tahun</th>
+                <th className="py-2.5 px-3 text-right print:border print:border-slate-400">Nilai Perolehan</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-200/70">
               {rows.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-slate-500">
+                  <td colSpan={8} className="py-8 text-center text-slate-500 print:border print:border-slate-400">
                     Tidak ada data sesuai filter laporan.
                   </td>
                 </tr>
               ) : (
                 rows.map((i) => (
-                  <tr key={i.id}>
-                    <td className="py-2 pr-3 font-mono text-slate-600 whitespace-nowrap">
+                  <tr key={i.id} className="even:bg-[#f6f8fd] print:even:bg-transparent">
+                    <td className="py-2 px-3 font-mono font-medium text-[#461b8d] print:text-slate-800 whitespace-nowrap print:border print:border-slate-400">
                       {i.kode_inventaris}
                     </td>
-                    <td className="py-2 px-2 font-medium text-slate-900">{i.nama_barang}</td>
-                    <td className="py-2 px-2 text-slate-600">
+                    <td className="py-2 px-2 font-medium text-slate-900 print:border print:border-slate-400">{i.nama_barang}</td>
+                    <td className="py-2 px-2 text-slate-600 print:text-slate-900 print:border print:border-slate-400">
                       {snapshot.kategori.find((k) => k.id === i.kategori_id)?.nama_kategori || '-'}
                     </td>
-                    <td className="py-2 px-2 text-slate-600">
+                    <td className="py-2 px-2 text-slate-600 print:text-slate-900 print:border print:border-slate-400">
                       {snapshot.ruangan.find((r) => r.id === i.ruangan_id)?.nama_ruangan || '-'}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono tabular-nums">{i.jumlah}</td>
-                    <td className="py-2 px-2">{i.kondisi}</td>
-                    <td className="py-2 px-2 font-mono tabular-nums">{i.tahun_perolehan}</td>
-                    <td className="py-2 pl-2 text-right font-mono tabular-nums whitespace-nowrap">
+                    <td className="py-2 px-2 text-right font-mono tabular-nums print:border print:border-slate-400">{i.jumlah}</td>
+                    <td className="py-2 px-2 print:border print:border-slate-400">{i.kondisi}</td>
+                    <td className="py-2 px-2 font-mono tabular-nums print:border print:border-slate-400">{i.tahun_perolehan}</td>
+                    <td className="py-2 px-3 text-right font-mono tabular-nums whitespace-nowrap print:border print:border-slate-400">
                       {formatRupiah(i.nilai_perolehan)}
                     </td>
                   </tr>

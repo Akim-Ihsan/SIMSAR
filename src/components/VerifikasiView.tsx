@@ -124,38 +124,39 @@ export function VerifikasiView({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+      <div className="simsar-hero rounded-2xl p-5 lg:p-6 text-white">
+        <div className="text-xs font-medium text-violet-200/90">Pemeriksaan Fisik Aset</div>
+        <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
           Verifikasi Fisik
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-violet-100/85">
           Scan barcode Code 128 dengan scanner USB atau verifikasi massal per ruangan.
         </p>
-      </div>
 
-      {/* USB Scanner Bar */}
-      <form
-        onSubmit={handleScanSubmit}
-        className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
-      >
-        <div className="relative flex-1">
-          <Barcode className="w-4 h-4 text-[#4F39B8] absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={scanInput}
-            onChange={(e) => setScanInput(e.target.value)}
-            placeholder="Scan atau ketik kode barcode (contoh: BOS-2026-INV-00001) lalu Enter..."
-            className="w-full h-10 pl-9 pr-3 rounded-lg border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-[#4F39B8]/25 focus:border-[#4F39B8]"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={busy || !scanInput.trim()}
-          className="h-10 px-5 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] disabled:opacity-50 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+        {/* USB Scanner Bar */}
+        <form
+          onSubmit={handleScanSubmit}
+          className="mt-5 flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center"
         >
-          {canManage ? 'Scan & Verifikasi' : 'Cari Kode'}
-        </button>
-      </form>
+          <div className="relative flex-1">
+            <Barcode className="w-4 h-4 text-[#5b21b6] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={scanInput}
+              onChange={(e) => setScanInput(e.target.value)}
+              placeholder="Scan atau ketik kode barcode (contoh: BOS-2026-INV-00001) lalu Enter..."
+              className="w-full h-10 pl-10 pr-3 rounded-xl border border-white/20 bg-white text-slate-900 placeholder:text-slate-500 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-amber-300"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={busy || !scanInput.trim()}
+            className="h-10 px-5 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-[#1e1145] text-xs font-bold whitespace-nowrap cursor-pointer transition-colors"
+          >
+            {canManage ? 'Scan & Verifikasi' : 'Cari Kode'}
+          </button>
+        </form>
+      </div>
 
       {/* Progress per ruangan */}
       {roomProgress.length > 0 && (
@@ -167,23 +168,25 @@ export function VerifikasiView({
                 key={room.id}
                 type="button"
                 onClick={() => setRoomFilter(String(room.id))}
-                className={`bg-white border rounded-xl p-4 text-left transition-colors cursor-pointer ${
-                  roomFilter === String(room.id) ? 'border-[#4F39B8]' : 'border-slate-200 hover:border-slate-300'
+                className={`simsar-card p-4 text-left transition-all cursor-pointer ${
+                  roomFilter === String(room.id)
+                    ? 'border-[#5b21b6] ring-2 ring-[#5b21b6]/20 bg-[#f5f3ff]'
+                    : 'hover:border-[#5b21b6]/40'
                 }`}
               >
                 <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-slate-900 truncate">{room.nama_ruangan}</span>
-                  <span className="font-mono text-xs text-slate-600 tabular-nums">
+                  <span className="font-bold text-slate-900 truncate">{room.nama_ruangan}</span>
+                  <span className="font-mono text-xs font-semibold text-[#5b21b6] tabular-nums">
                     {verified}/{total}
                   </span>
                 </div>
-                <div className="mt-2 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                <div className="mt-2.5 h-2 w-full rounded-full bg-slate-200/80 overflow-hidden">
                   <div
-                    className={`h-full ${pct === 100 ? 'bg-emerald-600' : 'bg-[#4F39B8]'}`}
+                    className={`h-full transition-all ${pct === 100 ? 'bg-emerald-600' : 'bg-[#6d28d9]'}`}
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <div className="mt-1.5 text-[11px] text-slate-500">
+                <div className={`mt-1.5 text-[11px] font-medium ${pct === 100 ? 'text-emerald-700' : 'text-amber-700'}`}>
                   {pct === 100 ? 'Lengkap terverifikasi' : `${total - verified} jenis menunggu pemeriksaan`}
                 </div>
               </button>
@@ -195,7 +198,7 @@ export function VerifikasiView({
       {/* Filter & Bulk */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-100">
+          <div className="flex items-center gap-1 p-1 rounded-xl bg-[#dde3f3]">
             {(
               [
                 ['unverified', 'Belum Diverifikasi'],
@@ -207,8 +210,10 @@ export function VerifikasiView({
                 key={k}
                 type="button"
                 onClick={() => setStatusFilter(k)}
-                className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer ${
-                  statusFilter === k ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  statusFilter === k
+                    ? 'bg-[#5b21b6] text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-white/60'
                 }`}
               >
                 {lbl}
@@ -243,26 +248,26 @@ export function VerifikasiView({
       </div>
 
       {/* Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="simsar-card overflow-hidden">
         {filtered.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
+          <div className="p-10 text-center text-sm text-slate-600">
             Tidak ada barang pada antrean filter ini.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50/70 text-left text-xs font-medium text-slate-500">
-                  <th className="py-2.5 px-4">Kode</th>
-                  <th className="py-2.5 px-4">Nama Barang</th>
-                  <th className="py-2.5 px-4">Ruangan</th>
-                  <th className="py-2.5 px-4 text-right">Jumlah</th>
-                  <th className="py-2.5 px-4">Kondisi</th>
-                  <th className="py-2.5 px-4">Status Cek</th>
-                  {canManage && <th className="py-2.5 px-4 text-right">Aksi</th>}
+                <tr className="simsar-thead text-left text-xs font-semibold">
+                  <th className="py-3 px-4">Kode</th>
+                  <th className="py-3 px-4">Nama Barang</th>
+                  <th className="py-3 px-4">Ruangan</th>
+                  <th className="py-3 px-4 text-right">Jumlah</th>
+                  <th className="py-3 px-4">Kondisi</th>
+                  <th className="py-3 px-4">Status Cek</th>
+                  {canManage && <th className="py-3 px-4 text-right">Aksi</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-200/70">
                 {filtered.map((item) => {
                   const room = snapshot.ruangan.find((r) => r.id === item.ruangan_id);
                   const style = KONDISI_STYLES[item.kondisi];
@@ -270,7 +275,7 @@ export function VerifikasiView({
                     <tr
                       key={item.id}
                       onClick={() => onSelectItem(item.id)}
-                      className="hover:bg-slate-50 cursor-pointer"
+                      className="even:bg-[#f6f8fd] hover:bg-[#ede9fe]/60 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">
                         {item.kode_inventaris}

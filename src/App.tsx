@@ -178,8 +178,8 @@ export default function App() {
 
   if (loadingInit || !authStatus) {
     return (
-      <div className="min-h-screen bg-[#F6F7FA] flex items-center justify-center">
-        <div className="text-sm text-slate-500">Memuat SIMSAR...</div>
+      <div className="min-h-screen simsar-hero flex items-center justify-center">
+        <div className="text-sm font-medium text-violet-100">Memuat SIMSAR...</div>
       </div>
     );
   }
@@ -243,18 +243,18 @@ export default function App() {
   const activeMeta = PAGE_LABELS[page];
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
+    <div className="flex flex-col h-full simsar-sidebar text-violet-50 border-r border-white/10">
       {/* Brand */}
-      <div className="h-14 px-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+      <div className="h-16 px-4 border-b border-white/12 flex items-center justify-between shrink-0">
         <button
           type="button"
           onClick={() => {
             setPage('dashboard');
             setMobileMenuOpen(false);
           }}
-          className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+          className="flex items-center gap-3 text-left cursor-pointer min-w-0"
         >
-          <div className="w-8 h-8 rounded-lg bg-[#F3F1FC] p-1 flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-white p-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.28)] flex items-center justify-center shrink-0">
             {!logoError ? (
               <img
                 src="/images/logo-sekolah.png"
@@ -264,20 +264,22 @@ export default function App() {
                 className="w-full h-full object-contain"
               />
             ) : (
-              <ShieldCheck className="w-4 h-4 text-[#4F39B8]" />
+              <ShieldCheck className="w-4 h-4 text-[#5b21b6]" />
             )}
           </div>
           <div className="min-w-0">
-            <div className="font-display font-bold text-sm text-slate-900 leading-none">
+            <div className="font-display font-extrabold text-[15px] tracking-tight text-white leading-none">
               SIMSAR
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5 truncate">SMK Negeri 1 Geger</div>
+            <div className="text-[11px] text-violet-200/85 mt-1 truncate">
+              SMK Negeri 1 Geger
+            </div>
           </div>
         </button>
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-1.5 text-slate-500 hover:bg-slate-100 rounded-lg cursor-pointer"
+          className="lg:hidden p-1.5 text-violet-200 hover:bg-white/10 hover:text-white rounded-lg cursor-pointer"
           aria-label="Tutup menu"
         >
           <X className="w-4 h-4" />
@@ -288,10 +290,10 @@ export default function App() {
       <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
         {navGroups.map((group) => (
           <div key={group.title}>
-            <div className="px-2.5 mb-1.5 text-[11px] font-semibold text-slate-400">
+            <div className="px-3 mb-1.5 text-[11px] font-semibold tracking-wide text-violet-300/80">
               {group.title}
             </div>
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = page === item.id;
@@ -303,20 +305,30 @@ export default function App() {
                       setPage(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full px-2.5 py-2 rounded-lg text-[13px] font-medium flex items-center justify-between transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`w-full px-3 py-2.5 rounded-xl text-[13px] font-medium flex items-center justify-between transition-all cursor-pointer whitespace-nowrap ${
                       active
-                        ? 'bg-[#F3F1FC] text-[#3F2D96]'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        ? 'bg-white text-[#2b1463] font-semibold shadow-[0_6px_18px_rgba(12,4,34,0.32)]'
+                        : 'text-violet-100/85 hover:bg-white/12 hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0" />
+                      <Icon
+                        className={`w-4 h-4 shrink-0 ${
+                          active ? 'text-[#5b21b6]' : 'text-violet-300'
+                        }`}
+                      />
                       <span className="truncate">{item.label}</span>
                     </span>
                     {item.count !== undefined && (
                       <span
-                        className={`text-[11px] font-mono tabular-nums shrink-0 ${
-                          active ? 'text-[#3F2D96]' : item.id === 'verifikasi' ? 'text-amber-700 font-semibold' : 'text-slate-400'
+                        className={`text-[11px] font-mono font-semibold tabular-nums shrink-0 ${
+                          active
+                            ? item.id === 'verifikasi'
+                              ? 'text-amber-700'
+                              : 'text-[#5b21b6]'
+                            : item.id === 'verifikasi'
+                              ? 'text-amber-300'
+                              : 'text-violet-200/80'
                         }`}
                       >
                         {item.count}
@@ -331,15 +343,20 @@ export default function App() {
       </nav>
 
       {/* Account footer */}
-      <div className="p-3 border-t border-slate-200 flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-slate-900 truncate">{currentUser.name}</div>
-          <div className="text-[11px] text-slate-500 capitalize">{currentUser.role}</div>
+      <div className="p-3.5 border-t border-white/12 bg-black/20 flex items-center justify-between gap-2.5 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-violet-400 to-indigo-500 text-white font-display font-bold text-xs flex items-center justify-center shrink-0">
+            {currentUser.name.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-white truncate">{currentUser.name}</div>
+            <div className="text-[11px] text-violet-200/80 capitalize">{currentUser.role}</div>
+          </div>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-red-700 transition-colors cursor-pointer shrink-0"
+          className="p-2 rounded-lg text-violet-200 hover:bg-red-500/25 hover:text-red-100 transition-colors cursor-pointer shrink-0"
           title="Keluar"
           aria-label="Keluar"
         >
@@ -350,7 +367,7 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F6F7FA] flex">
+    <div className="min-h-screen flex print-layout-reset">
       {/* Desktop sidebar */}
       <aside className="hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen no-print">
         {sidebarContent}
@@ -369,22 +386,24 @@ export default function App() {
       )}
 
       {/* Main area */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="flex-1 min-w-0 flex flex-col print-layout-reset">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 no-print">
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur-sm border-b border-indigo-950/10 px-4 lg:px-6 flex items-center justify-between gap-4 shadow-[0_1px_10px_rgba(36,16,79,0.04)] no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-700 hover:bg-indigo-50 cursor-pointer"
               aria-label="Buka menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0 whitespace-nowrap">
-              <span className="hidden sm:inline text-slate-400">{activeMeta.group}</span>
+              <span className="hidden sm:inline font-medium text-slate-500">{activeMeta.group}</span>
               <span className="hidden sm:inline text-slate-300">/</span>
-              <span className="font-semibold text-slate-900 truncate">{activeMeta.label}</span>
+              <span className="font-display font-bold text-[#1e1145] truncate">
+                {activeMeta.label}
+              </span>
             </div>
           </div>
 
@@ -392,11 +411,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSearchOpen(true)}
-              className="h-9 px-3 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs text-slate-500 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="h-9 px-3.5 rounded-xl border border-indigo-950/15 bg-[#f2f4fb] hover:bg-[#e7ebf8] text-xs font-medium text-slate-700 inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             >
-              <Search className="w-3.5 h-3.5" />
+              <Search className="w-3.5 h-3.5 text-[#5b21b6]" />
               <span className="hidden md:inline">Cari barang / scan barcode</span>
-              <kbd className="hidden md:inline font-mono text-[10px] px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500">
+              <kbd className="hidden md:inline font-mono text-[10px] px-1.5 py-0.5 rounded-md bg-white border border-slate-300 text-slate-600 shadow-xs">
                 Ctrl K
               </kbd>
             </button>
@@ -408,7 +427,7 @@ export default function App() {
                   setEditingItem(null);
                   setFormOpen(true);
                 }}
-                className="h-9 px-3.5 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                className="h-9 px-4 rounded-xl bg-gradient-to-r from-[#5b21b6] to-[#7c3aed] hover:from-[#4c1d95] hover:to-[#6d28d9] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-[0_4px_12px_rgba(91,33,182,0.28)] transition-all cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Tambah Barang</span>
@@ -418,7 +437,7 @@ export default function App() {
         </header>
 
         {/* Main viewport */}
-        <main className="flex-1 p-4 lg:p-8 max-w-[1360px] w-full mx-auto">
+        <main className="flex-1 p-4 lg:p-7 max-w-[1380px] w-full mx-auto print-layout-reset">
           {page === 'dashboard' && (
             <DashboardView
               snapshot={snapshot}
@@ -510,6 +529,7 @@ export default function App() {
                 setFocusUnitId(null);
                 setSelectedItemId(id);
               }}
+              onNotify={notify}
             />
           )}
 
@@ -603,10 +623,10 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl border shadow-lg text-sm font-medium no-print ${
+          className={`fixed bottom-5 right-5 z-[60] max-w-sm px-4 py-3 rounded-xl border shadow-xl text-sm font-medium no-print ${
             toast.tone === 'error'
-              ? 'bg-red-50 border-red-200 text-red-800'
-              : 'bg-slate-900 border-slate-800 text-white'
+              ? 'bg-red-700 border-red-800 text-white'
+              : 'bg-[#1b0e3d] border-violet-500/40 text-white'
           }`}
         >
           {toast.message}

@@ -5,21 +5,37 @@
   --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-brand-50: #f3f1fc;
-  --color-brand-100: #e7e2f9;
-  --color-brand-200: #d1c7f4;
-  --color-brand-500: #624bc7;
-  --color-brand-600: #4f39b8;
-  --color-brand-700: #3f2d96;
-  --color-brand-800: #322378;
-  --color-brand-900: #231854;
+  --color-brand-50: #f5f3ff;
+  --color-brand-100: #ede9fe;
+  --color-brand-200: #ddd6fe;
+  --color-brand-500: #7c3aed;
+  --color-brand-600: #6d28d9;
+  --color-brand-700: #5b21b6;
+  --color-brand-800: #461b8d;
+  --color-brand-900: #24104f;
+  --color-brand-950: #170a36;
+
+  --color-canvas: #e9edf6;
+  --color-surface: #ffffff;
+  --color-surface-muted: #f4f6fc;
+  --color-ink: #0f172a;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--color-canvas);
+    background-image:
+      radial-gradient(circle at 0% 0%, rgba(109, 40, 217, 0.06), transparent 42%),
+      radial-gradient(circle at 100% 100%, rgba(14, 116, 144, 0.05), transparent 40%);
+    background-attachment: fixed;
   }
 
   h1, h2, h3, h4 {
@@ -29,6 +45,34 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.simsar-card {
+  background-color: #ffffff;
+  border: 1px solid rgba(30, 27, 75, 0.11);
+  border-radius: 0.875rem;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 6px 20px rgba(36, 16, 79, 0.045);
+}
+
+.simsar-hero {
+  background:
+    radial-gradient(circle at 88% 18%, rgba(167, 139, 250, 0.28), transparent 40%),
+    radial-gradient(circle at 12% 95%, rgba(14, 165, 233, 0.2), transparent 38%),
+    linear-gradient(135deg, #1b0e3d 0%, #32186e 52%, #5b21b6 100%);
+  box-shadow: 0 12px 30px rgba(36, 16, 79, 0.2);
+}
+
+.simsar-sidebar {
+  background:
+    radial-gradient(circle at 18% 0%, rgba(139, 92, 246, 0.24), transparent 36%),
+    linear-gradient(180deg, #170b33 0%, #24124d 58%, #341872 100%);
+}
+
+.simsar-thead {
+  background: #23164a;
+  color: #f5f3ff;
 }
 
 /* Smooth slide-over drawer animation */
@@ -67,16 +111,58 @@
   }
 }
 
-/* Official print stylesheet for Laporan Resmi, BAST, and Code 128 Barcode Sheets */
+/* Official print stylesheet for Laporan Resmi, BAST, Riwayat, and Code 128 Barcode Sheets */
 @media print {
   @page {
-    margin: 12mm;
+    margin: 10mm 12mm;
   }
 
+  html,
   body {
     background: #ffffff !important;
+    background-image: none !important;
     color: #000000 !important;
     font-size: 11px !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-layout-reset {
+    display: block !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-overflow-visible {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .simsar-card {
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .simsar-thead {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .no-print {
@@ -94,6 +180,7 @@
     margin: 0 !important;
     max-width: none !important;
     width: 100% !important;
+    overflow: visible !important;
   }
 
   .print-break-inside-avoid {

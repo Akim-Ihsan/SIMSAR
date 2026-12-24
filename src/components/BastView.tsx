@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, Plus, Printer, Trash2, X } from 'lucide-react';
+import { Check, FileText, Loader2, Plus, Printer, Trash2, X } from 'lucide-react';
 import { api } from '../lib/api';
+import { downloadBastPdf } from '../lib/pdf';
 import {
   formatDateId,
   type BeritaAcara,
@@ -9,6 +10,7 @@ import {
   type KondisiBarang,
   type UserAccount,
 } from '../types/simsar';
+import { KopSuratResmi } from './KopSuratResmi';
 
 interface BastViewProps {
   snapshot: BootstrapSnapshot;
@@ -31,6 +33,7 @@ export function BastView({
   const [showCreate, setShowCreate] = useState(false);
   const [printingBast, setPrintingBast] = useState<BeritaAcara | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
 
   // Create form state
   const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10));
@@ -161,37 +164,39 @@ export function BastView({
           >
             Kembali ke Daftar BAST
           </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="px-4 py-2 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Cetak Dokumen
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={pdfBusy}
+              onClick={async () => {
+                setPdfBusy(true);
+                try {
+                  const filename = await downloadBastPdf(snapshot, printingBast);
+                  onNotify(`PDF BAST diunduh (${filename}).`, 'success');
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : 'Gagal membuat PDF BAST.', 'error');
+                } finally {
+                  setPdfBusy(false);
+                }
+              }}
+              className="px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-60 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {pdfBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileText className="w-3.5 h-3.5" />}
+              Unduh PDF Resmi
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="px-4 py-2 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak Dokumen
+            </button>
+          </div>
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-10 max-w-3xl mx-auto print-surface text-slate-900">
-          {/* Kop Sekolah */}
-          <div className="flex items-center gap-4 border-b-2 border-slate-900 pb-4">
-            <img
-              src="/images/logo-sekolah.png"
-              alt="Logo SMKN 1 Geger"
-              referrerPolicy="no-referrer"
-              className="w-16 h-16 object-contain shrink-0"
-            />
-            <div className="text-center flex-1">
-              <div className="text-xs font-semibold tracking-wide uppercase">
-                Pemerintah Provinsi Jawa Timur · Dinas Pendidikan
-              </div>
-              <div className="font-display text-xl font-bold tracking-tight">
-                SMK Negeri 1 Geger
-              </div>
-              <div className="text-xs text-slate-600">
-                Sistem Inventaris Sarana dan Prasarana (SIMSAR)
-              </div>
-            </div>
-          </div>
+          <KopSuratResmi />
 
           <div className="text-center mt-6">
             <h2 className="font-display text-lg font-bold underline">
@@ -277,12 +282,13 @@ export function BastView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="simsar-hero rounded-2xl p-5 lg:p-6 text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="text-xs font-medium text-violet-200/90">Serah Terima &amp; Mutasi Aset</div>
+          <h1 className="mt-1 font-display text-2xl font-bold tracking-tight">
             Berita Acara Serah Terima (BAST)
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-violet-100/85">
             Pengesahan BAST otomatis memindahkan lokasi, penanggung jawab, barcode unit, dan memecah data bila sebagian.
           </p>
         </div>
@@ -293,7 +299,7 @@ export function BastView({
               setShowCreate(true);
               if (draftItems.length === 0) addDraftRow();
             }}
-            className="h-9 px-4 rounded-lg bg-[#4F39B8] hover:bg-[#3F2D96] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            className="h-9 px-4 rounded-xl bg-white hover:bg-violet-50 text-[#2b1463] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm whitespace-nowrap cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             Buat Berita Acara
@@ -302,7 +308,7 @@ export function BastView({
       </div>
 
       {snapshot.berita_acara.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+        <div className="simsar-card p-10 text-center text-sm text-slate-600">
           Belum ada Berita Acara Serah Terima. Buat draft BAST untuk mencatat perpindahan atau alih penanggung jawab.
         </div>
       ) : (
@@ -314,23 +320,23 @@ export function BastView({
             return (
               <div
                 key={ba.id}
-                className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                className="simsar-card p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:border-[#6d28d9]/40 transition-colors"
               >
                 <div className="space-y-1 min-w-0">
                   <div className="flex items-center gap-2 text-xs">
-                    <span className="font-mono font-semibold text-slate-900">{ba.nomor_ba}</span>
+                    <span className="font-mono font-bold text-[#461b8d]">{ba.nomor_ba}</span>
                     <span aria-hidden="true" className="text-slate-300">·</span>
                     <span
-                      className={`font-medium ${
+                      className={`font-semibold ${
                         ba.status === 'Disahkan' ? 'text-emerald-700' : 'text-amber-700'
                       }`}
                     >
                       {ba.status}
                     </span>
                     <span aria-hidden="true" className="text-slate-300">·</span>
-                    <span className="text-slate-500 tabular-nums">{formatDateId(ba.tanggal)}</span>
+                    <span className="text-slate-600 tabular-nums">{formatDateId(ba.tanggal)}</span>
                   </div>
-                  <div className="font-display font-semibold text-slate-900">
+                  <div className="font-display font-bold text-slate-900">
                     {ba.jenis_serah_terima} — {ba.pihak_pertama_nama} → {ba.pihak_kedua_nama}
                   </div>
                   <div className="text-xs text-slate-600">
@@ -387,14 +393,14 @@ export function BastView({
             className="w-full max-w-2xl bg-white h-full border-l border-slate-200 flex flex-col animate-drawer"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold text-slate-900">
+            <div className="px-6 py-4 simsar-hero text-white flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">
                 Buat Draft Berita Acara
               </h2>
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+                className="p-2 rounded-lg text-violet-100 hover:bg-white/15 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

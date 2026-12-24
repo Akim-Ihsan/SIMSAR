@@ -380,19 +380,19 @@ export function InventarisFormModal({
         className="w-full max-w-2xl bg-white h-full border-l border-slate-200 flex flex-col animate-drawer"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+        <div className="px-6 py-4 simsar-hero text-white flex items-center justify-between shrink-0">
           <div>
-            <h2 className="font-display text-lg font-bold text-slate-900">
+            <h2 className="font-display text-lg font-bold">
               {editingItem ? 'Edit Data Inventaris' : 'Tambah Barang Inventaris'}
             </h2>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-violet-200/90 mt-0.5">
               {editingItem ? editingItem.kode_inventaris : 'Kondisi umum dihitung otomatis dari rincian jumlah.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+            className="p-2 rounded-lg text-violet-100 hover:bg-white/15 hover:text-white cursor-pointer"
             aria-label="Tutup"
           >
             <X className="w-4 h-4" />
@@ -402,11 +402,11 @@ export function InventarisFormModal({
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
           {/* Scan Nota Otomatis (Add mode) */}
           {!editingItem && (
-            <section className="rounded-xl border border-[#4F39B8]/30 bg-[#F8F7FD] p-4 space-y-3">
+            <section className="rounded-xl border border-[#6d28d9]/30 bg-gradient-to-br from-[#f3efff] to-[#edf4ff] p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Scan Nota Otomatis</h3>
-                  <p className="mt-0.5 text-xs text-slate-600 leading-relaxed">
+                  <h3 className="text-sm font-bold text-[#2b1463]">Scan Nota Otomatis</h3>
+                  <p className="mt-0.5 text-xs text-slate-700 leading-relaxed">
                     Unggah foto nota, kuitansi, atau faktur. Data barang dibaca otomatis dan dapat
                     diperiksa atau diedit sebelum disimpan.
                   </p>
@@ -650,10 +650,10 @@ export function InventarisFormModal({
               <button
                 type="button"
                 onClick={() => setModePelacakan('unit')}
-                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   modePelacakan === 'unit'
-                    ? 'border-[#4F39B8] bg-[#F3F1FC]'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                    ? 'border-[#5b21b6] bg-[#ede9fe]/80 ring-1 ring-[#5b21b6]/30'
+                    : 'border-slate-200 bg-[#f6f8fd] hover:bg-slate-100'
                 }`}
               >
                 <div className="text-sm font-semibold text-slate-900">Per Unit (Barcode Unik)</div>
@@ -664,10 +664,10 @@ export function InventarisFormModal({
               <button
                 type="button"
                 onClick={() => setModePelacakan('kolektif')}
-                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
                   modePelacakan === 'kolektif'
-                    ? 'border-[#4F39B8] bg-[#F3F1FC]'
-                    : 'border-slate-200 bg-white hover:bg-slate-50'
+                    ? 'border-[#5b21b6] bg-[#ede9fe]/80 ring-1 ring-[#5b21b6]/30'
+                    : 'border-slate-200 bg-[#f6f8fd] hover:bg-slate-100'
                 }`}
               >
                 <div className="text-sm font-semibold text-slate-900">Kolektif (Kuantitas)</div>

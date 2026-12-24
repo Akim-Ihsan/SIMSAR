@@ -28,6 +28,15 @@ import {
 } from './server/db.ts';
 import { MARIADB_SCHEMA_SQL } from './server/schema-sql.ts';
 import { analyzeReceiptImage } from './server/gemini.ts';
+import {
+  buildExportBuffer,
+  buildTemplateBuffer,
+  commitImportFile,
+  isValidImportTarget,
+  previewImportFile,
+  type DuplicateMode,
+  type ImportTarget,
+} from './server/importer.ts';
 import type { Inventaris, UserRole } from './src/types/simsar.ts';
 import { computeKondisi } from './src/types/simsar.ts';
 
@@ -1312,6 +1321,137 @@ app.get('/api/admin/next-barcode-preview', requireAuth, requireRole('admin', 'op
     key,
     lastNumber: seq?.last_number || 0,
   });
+});
+
+// ---------- EXCEL TEMPLATE, EXPORT & BULK IMPORT ----------
+
+function canImportTarget(role: UserRole, target: ImportTarget): boolean {
+  if (role === 'admin') return true;
+  if (role === 'operator') {
+    return target === 'ruangan' || target === 'kategori' || target === 'inventaris';
+  }
+  return false;
+}
+
+const importRequestSchema = z.object({
+  filename: z.string().trim().min(1).max(200),
+  dataUrl: z.string().min(10).max(5_000_000),
+  duplicateMode: z.enum(['skip', 'update']).optional().default('skip'),
+});
+
+app.get('/api/import/template/:target', requireAuth, async (req: AuthedRequest, res) => {
+  const rawTarget = String(req.params.target || '');
+  if (!isValidImportTarget(rawTarget)) {
+    res.status(400).json({ error: 'Target template tidak valid.' });
+    return;
+  }
+  if (!canImportTarget(req.authUser!.role, rawTarget)) {
+    res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk mengunduh template ini.' });
+    return;
+  }
+  try {
+    const db = getDb();
+    const { filename, buffer } = await buildTemplateBuffer(db, rawTarget);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  } catch (err) {
+    console.error('Template generation error:', err);
+    res.status(500).json({ error: 'Gagal membuat template Excel.' });
+  }
+});
+
+app.get('/api/export/:target.xlsx', requireAuth, async (req: AuthedRequest, res) => {
+  const rawTarget = String(req.params.target || '');
+  if (!isValidImportTarget(rawTarget)) {
+    res.status(400).json({ error: 'Target ekspor tidak valid.' });
+    return;
+  }
+  try {
+    const db = getDb();
+    const { filename, buffer } = await buildExportBuffer(db, rawTarget);
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(buffer);
+  } catch (err) {
+    console.error('Export generation error:', err);
+    res.status(500).json({ error: 'Gagal membuat file ekspor Excel.' });
+  }
+});
+
+app.post('/api/import/:target/preview', requireAuth, async (req: AuthedRequest, res) => {
+  const rawTarget = String(req.params.target || '');
+  if (!isValidImportTarget(rawTarget)) {
+    res.status(400).json({ error: 'Target import tidak valid.' });
+    return;
+  }
+  if (!canImportTarget(req.authUser!.role, rawTarget)) {
+    res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk mengimpor data ini.' });
+    return;
+  }
+  const parsed = importRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: zodErrorMessage(parsed.error) });
+    return;
+  }
+  try {
+    const db = getDb();
+    const result = await previewImportFile(
+      db,
+      rawTarget,
+      parsed.data.filename,
+      parsed.data.dataUrl,
+      parsed.data.duplicateMode as DuplicateMode
+    );
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Gagal membaca file Excel/CSV.';
+    res.status(400).json({ error: message });
+  }
+});
+
+app.post('/api/import/:target/commit', requireAuth, async (req: AuthedRequest, res) => {
+  const rawTarget = String(req.params.target || '');
+  if (!isValidImportTarget(rawTarget)) {
+    res.status(400).json({ error: 'Target import tidak valid.' });
+    return;
+  }
+  if (!canImportTarget(req.authUser!.role, rawTarget)) {
+    res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk mengimpor data ini.' });
+    return;
+  }
+  const parsed = importRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: zodErrorMessage(parsed.error) });
+    return;
+  }
+  try {
+    const db = getDb();
+    const summary = await commitImportFile(
+      db,
+      rawTarget,
+      parsed.data.filename,
+      parsed.data.dataUrl,
+      parsed.data.duplicateMode as DuplicateMode,
+      req.authUser!.id
+    );
+    if (summary.created > 0 || summary.updated > 0) {
+      persistDb(db);
+    }
+    res.json({
+      summary,
+      snapshot: buildSnapshot(db, req.authUser!.role),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Gagal memproses import file Excel/CSV.';
+    res.status(400).json({ error: message });
+  }
 });
 
 // Avoid unused import warnings
