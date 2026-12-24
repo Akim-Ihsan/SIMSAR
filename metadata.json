@@ -1,0 +1,6 @@
+{
+  "name": "SIMSAR SMKN 1 Geger",
+  "description": "Sistem Inventaris Sarana dan Prasarana SMK Negeri 1 Geger dengan pelacakan barcode Code 128 per unit, verifikasi fisik, berita acara serah terima, dan siap pasang di server internal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

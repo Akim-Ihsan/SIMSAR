@@ -1,0 +1,238 @@
+import type { AuthSessionResponse, AuthStatusResponse, BootstrapSnapshot } from '../types/simsar';
+
+export interface ScannedNotaItem {
+  nama_barang: string;
+  kategori_kode: string;
+  merk: string;
+  tipe_model: string;
+  nomor_seri: string;
+  jumlah: number;
+  harga_total: number;
+  catatan: string;
+}
+
+export interface ScanNotaResponse {
+  toko: string;
+  tanggal_pembelian: string;
+  nomor_nota: string;
+  catatan_umum: string;
+  items: ScannedNotaItem[];
+}
+
+let sessionToken: string | null = null;
+
+export function setSessionToken(token: string | null): void {
+  sessionToken = token;
+}
+
+export function getSessionToken(): string | null {
+  return sessionToken;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers || {});
+  if (!headers.has('Content-Type') && init.body && typeof init.body === 'string') {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (sessionToken) {
+    headers.set('Authorization', `Bearer ${sessionToken}`);
+  }
+  const resp = await fetch(path, { ...init, headers });
+  if (!resp.ok) {
+    let message = `Permintaan gagal (${resp.status})`;
+    try {
+      const data = (await resp.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      // ignore non-json error
+    }
+    throw new ApiError(message, resp.status);
+  }
+  return (await resp.json()) as T;
+}
+
+export async function downloadProtectedFile(path: string, filename: string): Promise<void> {
+  const headers = new Headers();
+  if (sessionToken) {
+    headers.set('Authorization', `Bearer ${sessionToken}`);
+  }
+  const resp = await fetch(path, { headers });
+  if (!resp.ok) {
+    let message = `Gagal mengunduh file (${resp.status})`;
+    try {
+      const data = (await resp.json()) as { error?: string };
+      if (data.error) message = data.error;
+    } catch {
+      // ignore
+    }
+    throw new ApiError(message, resp.status);
+  }
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Safely escapes CSV cells including formula-injection prefixes.
+ */
+export function escapeCsvCell(value: unknown): string {
+  const raw = value === null || value === undefined ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replaceAll('"', '""')}"`;
+}
+
+export function downloadCsv(filename: string, headers: string[], rows: unknown[][]): void {
+  const bom = '\uFEFF';
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+  ];
+  const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+export const api = {
+  authStatus: () => request<AuthStatusResponse>('/api/auth/status'),
+  bootstrapAdmin: (body: { name: string; email: string; password: string }) =>
+    request<AuthSessionResponse>('/api/auth/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  login: (body: { email: string; password: string }) =>
+    request<AuthSessionResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  me: () => request<{ user: AuthSessionResponse['user'] }>('/api/auth/me'),
+  bootstrap: () => request<BootstrapSnapshot>('/api/bootstrap'),
+
+  createInventaris: (body: Record<string, unknown>) =>
+    request<{ item: { id: number }; snapshot: BootstrapSnapshot }>('/api/inventaris', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  scanNota: (dataUrl: string) =>
+    request<ScanNotaResponse>('/api/inventaris/scan-nota', {
+      method: 'POST',
+      body: JSON.stringify({ dataUrl }),
+    }),
+  updateInventaris: (id: number, body: Record<string, unknown>) =>
+    request<{ item: { id: number }; snapshot: BootstrapSnapshot }>(`/api/inventaris/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteInventaris: (id: number) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/inventaris/${id}`, { method: 'DELETE' }),
+  generateBarcodes: (id: number) =>
+    request<{ createdCount: number; snapshot: BootstrapSnapshot }>(
+      `/api/inventaris/${id}/generate-barcodes`,
+      { method: 'POST' }
+    ),
+  updateUnit: (id: number, body: Record<string, unknown>) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/units/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  uploadFoto: (inventarisId: number, body: { jenis: string; keterangan: string; dataUrl: string }) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/inventaris/${inventarisId}/foto`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  deleteFoto: (fotoId: number) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/foto/${fotoId}`, { method: 'DELETE' }),
+
+  verify: (body: {
+    ids: number[];
+    kondisi?: string;
+    status_fisik?: string;
+    ruangan_id?: number;
+    catatan?: string;
+  }) =>
+    request<{ verifiedCount: number; snapshot: BootstrapSnapshot }>('/api/verifikasi', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  createBast: (body: Record<string, unknown>) =>
+    request<{ snapshot: BootstrapSnapshot }>('/api/serah-terima', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  sahkanBast: (id: number) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/serah-terima/${id}/sahkan`, {
+      method: 'POST',
+    }),
+  deleteBast: (id: number) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/serah-terima/${id}`, { method: 'DELETE' }),
+
+  createMaster: (type: 'ruangan' | 'kategori' | 'sumber-dana' | 'kepemilikan', body: Record<string, unknown>) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/master/${type}`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateMaster: (
+    type: 'ruangan' | 'kategori' | 'sumber-dana' | 'kepemilikan',
+    id: number,
+    body: Record<string, unknown>
+  ) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/master/${type}/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteMaster: (type: 'ruangan' | 'kategori' | 'sumber-dana' | 'kepemilikan', id: number) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/master/${type}/${id}`, {
+      method: 'DELETE',
+    }),
+
+  createUser: (body: { name: string; email: string; password: string; role: string }) =>
+    request<{ snapshot: BootstrapSnapshot }>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateUser: (id: number, body: Record<string, unknown>) =>
+    request<{ snapshot: BootstrapSnapshot }>(`/api/admin/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  loadSampleData: () =>
+    request<{ createdCount: number; snapshot: BootstrapSnapshot }>('/api/admin/load-sample', {
+      method: 'POST',
+    }),
+  resetData: (confirmPhrase: string) =>
+    request<{
+      summary: { deletedInventaris: number; deletedUnits: number; deletedBast: number; deletedRiwayat: number };
+      snapshot: BootstrapSnapshot;
+    }>('/api/admin/reset-data', {
+      method: 'POST',
+      body: JSON.stringify({ confirmPhrase }),
+    }),
+  downloadSchemaSql: () => downloadProtectedFile('/api/admin/schema.sql', 'simsar-smkn1geger-mariadb.sql'),
+  downloadBackupJson: () =>
+    downloadProtectedFile(
+      '/api/admin/backup',
+      `simsar-backup-${new Date().toISOString().slice(0, 10)}.json`
+    ),
+};
