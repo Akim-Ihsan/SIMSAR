@@ -95,6 +95,7 @@ export interface UpdateStatusResponse {
 
 export interface ApplyUpdateResponse {
   ok: boolean;
+  alreadyUpToDate?: boolean;
   previousCommit: string;
   newCommit: string;
   backupFile: string | null;
@@ -356,9 +357,9 @@ export const api = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return request<UpdateStatusResponse>(`/api/admin/system/update-status${suffix}`);
   },
-  applyUpdate: (confirmPhrase: string) =>
+  applyUpdate: () =>
     request<ApplyUpdateResponse>('/api/admin/system/apply-update', {
       method: 'POST',
-      body: JSON.stringify({ confirmPhrase }),
+      body: JSON.stringify({ confirmed: true }),
     }),
 };

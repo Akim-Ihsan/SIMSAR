@@ -44,6 +44,7 @@ export interface UpdateStepResult {
 
 export interface ApplyUpdateResult {
   ok: boolean;
+  alreadyUpToDate?: boolean;
   previousCommit: string;
   newCommit: string;
   backupFile: string | null;
@@ -457,15 +458,54 @@ export async function applyGitHubUpdate(): Promise<ApplyUpdateResult> {
       );
     }
 
-    // Step 1: Backup local database
+    // Step 1: Fetch and verify whether there are new commits before backing up / rebuilding
+    let behindCount = 0;
+    const fetchOk = await execStep(`Periksa pembaruan di GitHub (origin/${branch})`, async () => {
+      await runCmd('git', ['fetch', 'origin', branch, '--quiet'], 45_000);
+      const counts = await runCmd(
+        'git',
+        ['rev-list', '--left-right', '--count', `HEAD...origin/${branch}`],
+        5000
+      );
+      const [, behindStr = '0'] = counts.stdout.split(/\s+/);
+      behindCount = Number.parseInt(behindStr, 10) || 0;
+      return behindCount > 0
+        ? `Ditemukan ${behindCount} commit baru di origin/${branch}.`
+        : `Sudah sejajar dengan origin/${branch} (${previousCommit}).`;
+    });
+    if (!fetchOk) {
+      return {
+        ok: false,
+        previousCommit,
+        newCommit: previousCommit,
+        backupFile: null,
+        restartScheduled: false,
+        steps,
+        message: 'Gagal menghubungi GitHub. Periksa koneksi internet server lalu coba lagi.',
+      };
+    }
+
+    if (behindCount === 0) {
+      return {
+        ok: true,
+        alreadyUpToDate: true,
+        previousCommit,
+        newCommit: previousCommit,
+        backupFile: null,
+        restartScheduled: false,
+        steps,
+        message: `Aplikasi sudah berada pada versi terbaru (${previousCommit}). Tidak ada pembaruan baru di GitHub.`,
+      };
+    }
+
+    // Step 2: Backup local database
     await execStep('Cadangkan database lokal', async () => {
       backupFile = backupDatabaseBeforeUpdate();
       return backupFile ? `Cadangan tersimpan: ${backupFile}` : 'Belum ada file database lokal.';
     });
 
-    // Step 2: Fetch & fast-forward pull
+    // Step 3: Fast-forward pull
     const pullOk = await execStep(`Ambil pembaruan (git pull origin ${branch})`, async () => {
-      await runCmd('git', ['fetch', 'origin', branch, '--quiet'], 45_000);
       const { stdout, stderr } = await runCmd('git', ['pull', '--ff-only', 'origin', branch], 60_000);
       return [stdout, stderr].filter(Boolean).join('\n') || 'Sudah versi terbaru.';
     });

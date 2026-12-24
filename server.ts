@@ -1322,13 +1322,16 @@ app.get('/api/admin/system/update-status', requireAuth, requireRole('admin'), as
 });
 
 const applyUpdateSchema = z.object({
-  confirmPhrase: z.string().trim(),
+  confirmPhrase: z.string().trim().optional(),
+  confirmed: z.boolean().optional(),
 });
 
 app.post('/api/admin/system/apply-update', requireAuth, requireRole('admin'), async (req, res) => {
-  const parsed = applyUpdateSchema.safeParse(req.body);
-  if (!parsed.success || parsed.data.confirmPhrase !== 'UPDATE SIMSAR') {
-    res.status(400).json({ error: 'Ketik persis "UPDATE SIMSAR" untuk konfirmasi pembaruan server.' });
+  const parsed = applyUpdateSchema.safeParse(req.body ?? {});
+  const isConfirmed =
+    parsed.success && (parsed.data.confirmed === true || parsed.data.confirmPhrase === 'UPDATE SIMSAR');
+  if (!isConfirmed) {
+    res.status(400).json({ error: 'Konfirmasi pembaruan tidak valid.' });
     return;
   }
   try {
