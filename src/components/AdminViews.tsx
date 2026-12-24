@@ -649,7 +649,7 @@ fi
           <h2 className="text-sm font-bold text-white mb-3">Ringkasan Target VM</h2>
           <dl className="space-y-2 text-xs">
             {[
-              ['Hostname', 'simsar'],
+              ['Hostname', 'SimsarReborn'],
               ['Domain / URL', 'simsar.smkn1geger.sch.id'],
               ['IP LAN', '192.168.24.56 / 24'],
               ['Spesifikasi', '4 vCPU · 4 GB RAM · 100 GB'],
