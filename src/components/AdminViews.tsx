@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Copy, Database, Download, Plus, ShieldAlert, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Copy, Database, Download, GitBranch, Plus, ShieldAlert, Terminal, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatDateId, type BootstrapSnapshot, type UserAccount, type UserRole } from '../types/simsar';
 
@@ -243,10 +243,160 @@ const CHECKLIST_ITEMS = [
   ['Uji cetak dan pemindaian Code 128', 'Pastikan barcode terbaca dan unik.'],
 ];
 
+interface GitDeployPrefs {
+  repoUrl: string;
+  branch: string;
+  appDir: string;
+  runner: 'systemd' | 'pm2';
+  serviceName: string;
+}
+
+const DEFAULT_GIT_PREFS: GitDeployPrefs = {
+  repoUrl: 'https://github.com/ORGANISASI/simsar-smkn1geger.git',
+  branch: 'main',
+  appDir: '/var/www/simsar-app',
+  runner: 'systemd',
+  serviceName: 'simsar',
+};
+
+const GIT_PREFS_KEY = 'simsar_git_deploy_prefs_v1';
+
+function sanitizeShellToken(raw: string, fallback: string): string {
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9._/:@-]/g, '');
+  return cleaned || fallback;
+}
+
+function downloadTextFile(filename: string, content: string): void {
+  const blob = new Blob([content], { type: 'text/x-shellscript;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
 export function DeploymentView({ snapshot, onSnapshotUpdate, onNotify }: DeploymentViewProps) {
   const [checked, setChecked] = useState<number[]>([]);
   const [confirmPhrase, setConfirmPhrase] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gitPrefs, setGitPrefs] = useState<GitDeployPrefs>(() => {
+    try {
+      const saved = window.localStorage.getItem(GIT_PREFS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<GitDeployPrefs>;
+        return {
+          repoUrl: typeof parsed.repoUrl === 'string' ? parsed.repoUrl : DEFAULT_GIT_PREFS.repoUrl,
+          branch: typeof parsed.branch === 'string' ? parsed.branch : DEFAULT_GIT_PREFS.branch,
+          appDir: typeof parsed.appDir === 'string' ? parsed.appDir : DEFAULT_GIT_PREFS.appDir,
+          runner: parsed.runner === 'pm2' ? 'pm2' : 'systemd',
+          serviceName: typeof parsed.serviceName === 'string' ? parsed.serviceName : DEFAULT_GIT_PREFS.serviceName,
+        };
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return DEFAULT_GIT_PREFS;
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(GIT_PREFS_KEY, JSON.stringify(gitPrefs));
+    } catch {
+      // ignore storage errors
+    }
+  }, [gitPrefs]);
+
+  const safeRepo = sanitizeShellToken(gitPrefs.repoUrl, DEFAULT_GIT_PREFS.repoUrl);
+  const safeBranch = sanitizeShellToken(gitPrefs.branch, 'main');
+  const safeDir = sanitizeShellToken(gitPrefs.appDir, '/var/www/simsar-app');
+  const safeService = sanitizeShellToken(gitPrefs.serviceName, 'simsar');
+
+  const cloneCommands = useMemo(
+    () =>
+      `# 1. Masuk ke folder induk web dan clone dari GitHub
+sudo mkdir -p ${safeDir}
+sudo chown "$USER":"$USER" ${safeDir}
+git clone -b ${safeBranch} ${safeRepo} ${safeDir}
+
+# 2. Pasang dependensi, buat file .env, dan build produksi
+cd ${safeDir}
+cp .env.example .env
+# Edit .env (atur SESSION_SECRET, SIMSAR_DATA_DIR, dan GEMINI_API_KEY bila dipakai)
+npm ci
+npm run build`,
+    [safeRepo, safeBranch, safeDir]
+  );
+
+  const updateCommands = useMemo(() => {
+    const restartCmd =
+      gitPrefs.runner === 'pm2'
+        ? `pm2 restart ${safeService} --update-env && pm2 save`
+        : `sudo systemctl restart ${safeService} && sudo systemctl status ${safeService} --no-pager -l`;
+    return `cd ${safeDir}
+git fetch origin ${safeBranch}
+git pull --ff-only origin ${safeBranch}
+npm ci
+npm run build
+${restartCmd}`;
+  }, [safeDir, safeBranch, safeService, gitPrefs.runner]);
+
+  const autoScript = useMemo(() => {
+    const restartBlock =
+      gitPrefs.runner === 'pm2'
+        ? `pm2 restart "${safeService}" --update-env\npm2 save`
+        : `sudo systemctl restart "${safeService}"\nsudo systemctl is-active --quiet "${safeService}"`;
+    const logsHint =
+      gitPrefs.runner === 'pm2'
+        ? `pm2 logs "${safeService}" --lines 30`
+        : `sudo journalctl -u "${safeService}" -n 30 --no-pager`;
+    return `#!/usr/bin/env bash
+set -euo pipefail
+
+APP_DIR="${safeDir}"
+BRANCH="${safeBranch}"
+BACKUP_DIR="\${HOME}/simsar-backups"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+
+echo "==> [1/5] Cadangkan folder data lokal..."
+mkdir -p "\$BACKUP_DIR"
+if [ -d "\$APP_DIR/data" ]; then
+  tar -czf "\$BACKUP_DIR/data-\${STAMP}.tar.gz" -C "\$APP_DIR" data
+fi
+
+echo "==> [2/5] Tarik pembaruan terbaru dari GitHub (\$BRANCH)..."
+cd "\$APP_DIR"
+git fetch origin "\$BRANCH"
+git pull --ff-only origin "\$BRANCH"
+
+echo "==> [3/5] Pasang dependensi & build aplikasi..."
+npm ci
+npm run build
+
+echo "==> [4/5] Restart layanan ${gitPrefs.runner} (${safeService})..."
+${restartBlock}
+
+echo "==> [5/5] Cek kesehatan server lokal..."
+sleep 2
+if curl -fsS http://127.0.0.1:3000/api/auth/status >/dev/null; then
+  echo "OK: SIMSAR berhasil diperbarui dan berjalan normal."
+else
+  echo "PERINGATAN: Layanan belum merespons. Cek log: ${logsHint}" >&2
+  exit 1
+fi
+`;
+  }, [safeDir, safeBranch, safeService, gitPrefs.runner]);
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(`${label} disalin.`, 'success');
+    } catch {
+      onNotify('Gagal menyalin otomatis. Blok teks untuk menyalin manual.', 'error');
+    }
+  }
 
   async function handleDownloadSql() {
     try {
@@ -432,6 +582,174 @@ export function DeploymentView({ snapshot, onSnapshotUpdate, onNotify }: Deploym
         <pre className="p-4 rounded-lg bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
           {AUDIT_COMMANDS}
         </pre>
+      </div>
+
+      {/* GitHub Pull & Auto-Build Guide */}
+      <div className="simsar-card overflow-hidden">
+        <div className="px-5 py-3.5 bg-[#f3f5fc] border-b border-indigo-950/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-[#1e1145]">
+            <GitBranch className="w-4 h-4 text-[#5b21b6] shrink-0" />
+            <h2 className="text-sm font-bold">Panduan Update Aplikasi via GitHub</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              downloadTextFile('update-simsar.sh', autoScript);
+              onNotify('Skrip update-simsar.sh berhasil diunduh.', 'success');
+            }}
+            className="h-8 px-3 rounded-lg bg-[#5b21b6] hover:bg-[#4c1d95] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start sm:self-auto"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Unduh update-simsar.sh
+          </button>
+        </div>
+
+        <div className="p-5 space-y-5">
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Sesuaikan informasi repositori GitHub dan server internal sekolah di bawah ini. Seluruh perintah akan menyesuaikan otomatis dan dapat langsung disalin ke konsol VM Ubuntu (Proxmox). Preferensi ini hanya disimpan lokal di browser Anda (tanpa menyimpan token/kata sandi).
+          </p>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="md:col-span-2">
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                URL Repositori GitHub
+              </label>
+              <input
+                type="text"
+                value={gitPrefs.repoUrl}
+                onChange={(e) => setGitPrefs((p) => ({ ...p, repoUrl: e.target.value }))}
+                placeholder="https://github.com/organisasi/simsar-smkn1geger.git"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Branch
+              </label>
+              <input
+                type="text"
+                value={gitPrefs.branch}
+                onChange={(e) => setGitPrefs((p) => ({ ...p, branch: e.target.value }))}
+                placeholder="main"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Direktori di Server
+              </label>
+              <input
+                type="text"
+                value={gitPrefs.appDir}
+                onChange={(e) => setGitPrefs((p) => ({ ...p, appDir: e.target.value }))}
+                placeholder="/var/www/simsar-app"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Manajer Layanan
+              </label>
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#e6eaf6] h-9">
+                {(['systemd', 'pm2'] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => setGitPrefs((p) => ({ ...p, runner: mode }))}
+                    className={`flex-1 h-full rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                      gitPrefs.runner === mode
+                        ? 'bg-[#5b21b6] text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-white/60'
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                Nama Service / Proses
+              </label>
+              <input
+                type="text"
+                value={gitPrefs.serviceName}
+                onChange={(e) => setGitPrefs((p) => ({ ...p, serviceName: e.target.value }))}
+                placeholder="simsar"
+                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            {/* Step 1: Update routine */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Terminal className="w-3.5 h-3.5 text-[#5b21b6]" />
+                  Perintah Update Rutin (<span className="font-mono">git pull</span> &amp; build)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void copyText(updateCommands, 'Perintah update rutin')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Salin
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-xl bg-[#170b33] text-violet-50 text-xs font-mono overflow-x-auto leading-relaxed">
+                {updateCommands}
+              </pre>
+            </div>
+
+            {/* Step 2: Initial Clone */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-900">
+                  Setup Awal (Clone Pertama Kali ke Server Internal)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void copyText(cloneCommands, 'Perintah setup awal')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Salin
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-xl bg-slate-900 text-slate-100 text-xs font-mono overflow-x-auto leading-relaxed">
+                {cloneCommands}
+              </pre>
+            </div>
+
+            {/* Step 3: Automated script */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-bold text-slate-900">
+                  Skrip Otomatis <span className="font-mono">update-simsar.sh</span> (dengan backup data otomatis)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void copyText(autoScript, 'Skrip update-simsar.sh')}
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  Salin
+                </button>
+              </div>
+              <pre className="p-3.5 rounded-xl bg-slate-900 text-emerald-100 text-xs font-mono overflow-x-auto leading-relaxed max-h-72">
+                {autoScript}
+              </pre>
+              <p className="text-[11px] text-slate-500">
+                Setelah diunggah ke server, beri izin eksekusi sekali dengan{' '}
+                <span className="font-mono font-semibold text-slate-700">chmod +x update-simsar.sh</span> lalu
+                jalankan <span className="font-mono font-semibold text-slate-700">./update-simsar.sh</span> setiap
+                kali ada pembaruan baru di GitHub.
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Ubuntu Deployment Config */}
