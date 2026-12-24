@@ -1,6 +1,19 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Copy, Database, Download, GitBranch, Plus, ShieldAlert, Terminal, X } from 'lucide-react';
-import { api } from '../lib/api';
+import {
+  CheckCircle2,
+  Copy,
+  Database,
+  Download,
+  GitBranch,
+  Loader2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  Terminal,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { api, type ApplyUpdateResponse, type UpdateStatusResponse } from '../lib/api';
 import { formatDateId, type BootstrapSnapshot, type UserAccount, type UserRole } from '../types/simsar';
 
 interface UsersViewProps {
@@ -252,7 +265,7 @@ interface GitDeployPrefs {
 }
 
 const DEFAULT_GIT_PREFS: GitDeployPrefs = {
-  repoUrl: 'https://github.com/ORGANISASI/simsar-smkn1geger.git',
+  repoUrl: '',
   branch: 'main',
   appDir: '/var/www/simsar-app',
   runner: 'systemd',
@@ -260,6 +273,12 @@ const DEFAULT_GIT_PREFS: GitDeployPrefs = {
 };
 
 const GIT_PREFS_KEY = 'simsar_git_deploy_prefs_v1';
+
+function stripPlaceholderRepo(raw: string): string {
+  const trimmed = raw.trim();
+  if (/github\.com[:/]organisasi\//i.test(trimmed)) return '';
+  return trimmed;
+}
 
 function sanitizeShellToken(raw: string, fallback: string): string {
   const cleaned = raw.trim().replace(/[^a-zA-Z0-9._/:@-]/g, '');
@@ -282,13 +301,19 @@ export function DeploymentView({ snapshot, onSnapshotUpdate, onNotify }: Deploym
   const [checked, setChecked] = useState<number[]>([]);
   const [confirmPhrase, setConfirmPhrase] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [applyingUpdate, setApplyingUpdate] = useState(false);
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatusResponse | null>(null);
+  const [updateResult, setUpdateResult] = useState<ApplyUpdateResponse | null>(null);
+  const [updateError, setUpdateError] = useState('');
+  const [updateConfirmPhrase, setUpdateConfirmPhrase] = useState('');
   const [gitPrefs, setGitPrefs] = useState<GitDeployPrefs>(() => {
     try {
       const saved = window.localStorage.getItem(GIT_PREFS_KEY);
       if (saved) {
         const parsed = JSON.parse(saved) as Partial<GitDeployPrefs>;
         return {
-          repoUrl: typeof parsed.repoUrl === 'string' ? parsed.repoUrl : DEFAULT_GIT_PREFS.repoUrl,
+          repoUrl: typeof parsed.repoUrl === 'string' ? stripPlaceholderRepo(parsed.repoUrl) : DEFAULT_GIT_PREFS.repoUrl,
           branch: typeof parsed.branch === 'string' ? parsed.branch : DEFAULT_GIT_PREFS.branch,
           appDir: typeof parsed.appDir === 'string' ? parsed.appDir : DEFAULT_GIT_PREFS.appDir,
           runner: parsed.runner === 'pm2' ? 'pm2' : 'systemd',
@@ -309,7 +334,7 @@ export function DeploymentView({ snapshot, onSnapshotUpdate, onNotify }: Deploym
     }
   }, [gitPrefs]);
 
-  const safeRepo = sanitizeShellToken(gitPrefs.repoUrl, DEFAULT_GIT_PREFS.repoUrl);
+  const safeRepo = sanitizeShellToken(gitPrefs.repoUrl, 'https://github.com/AKUN-ANDA/NAMA-REPO.git');
   const safeBranch = sanitizeShellToken(gitPrefs.branch, 'main');
   const safeDir = sanitizeShellToken(gitPrefs.appDir, '/var/www/simsar-app');
   const safeService = sanitizeShellToken(gitPrefs.serviceName, 'simsar');
@@ -395,6 +420,58 @@ fi
       onNotify(`${label} disalin.`, 'success');
     } catch {
       onNotify('Gagal menyalin otomatis. Blok teks untuk menyalin manual.', 'error');
+    }
+  }
+
+  async function handleCheckUpdates() {
+    setCheckingUpdate(true);
+    setUpdateError('');
+    setUpdateResult(null);
+    try {
+      const status = await api.checkUpdates({
+        repoUrl: gitPrefs.repoUrl.trim(),
+        branch: gitPrefs.branch.trim() || 'main',
+      });
+      setUpdateStatus(status);
+      if (status.hasUpdate) {
+        onNotify(`Tersedia ${status.behindCount} pembaruan baru di GitHub.`, 'success');
+      } else if (status.source === 'github-api') {
+        onNotify('Commit terbaru berhasil dibaca dari GitHub.', 'success');
+      } else if (status.source === 'unavailable') {
+        onNotify('Isi URL repositori GitHub Anda terlebih dahulu.', 'error');
+      } else {
+        onNotify(status.notice, 'success');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal memeriksa pembaruan dari GitHub.';
+      setUpdateError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      setCheckingUpdate(false);
+    }
+  }
+
+  async function handleApplyUpdate(e: FormEvent) {
+    e.preventDefault();
+    if (updateConfirmPhrase !== 'UPDATE SIMSAR') return;
+    setApplyingUpdate(true);
+    setUpdateError('');
+    try {
+      const res = await api.applyUpdate(updateConfirmPhrase);
+      setUpdateResult(res);
+      setUpdateConfirmPhrase('');
+      if (res.ok) {
+        onNotify(res.message, 'success');
+      } else {
+        setUpdateError(res.message);
+        onNotify(res.message, 'error');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Gagal menjalankan pembaruan.';
+      setUpdateError(msg);
+      onNotify(msg, 'error');
+    } finally {
+      setApplyingUpdate(false);
     }
   }
 
@@ -605,35 +682,238 @@ fi
         </div>
 
         <div className="p-5 space-y-5">
+          {/* Live Check & Apply Update Panel */}
+          <div className="rounded-xl border border-indigo-200 bg-gradient-to-br from-[#f5f3ff] via-white to-[#eef2ff] p-4 space-y-4">
+            <div className="space-y-1">
+              <div className="text-sm font-bold text-[#1e1145]">
+                Cek &amp; Update Langsung dari GitHub
+              </div>
+              <p className="text-xs text-slate-600">
+                Masukkan URL repositori GitHub proyek Anda lalu klik <strong>Cek Pembaruan</strong>. Saat dijalankan di server internal hasil{' '}
+                <span className="font-mono font-semibold">git clone</span>, tombol update otomatis mencadangkan database, menarik kode, membangun ulang, dan me-restart layanan.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <div className="md:col-span-7">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  URL Repositori GitHub
+                </label>
+                <input
+                  type="text"
+                  value={gitPrefs.repoUrl}
+                  onChange={(e) => {
+                    setUpdateError('');
+                    setGitPrefs((p) => ({ ...p, repoUrl: e.target.value }));
+                  }}
+                  placeholder="https://github.com/akun-anda/nama-repo.git"
+                  className="w-full h-9 px-3 rounded-lg border border-indigo-200 bg-white focus:border-[#5b21b6] focus:outline-none font-mono text-xs text-slate-900"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                  Branch
+                </label>
+                <input
+                  type="text"
+                  value={gitPrefs.branch}
+                  onChange={(e) => {
+                    setUpdateError('');
+                    setGitPrefs((p) => ({ ...p, branch: e.target.value }));
+                  }}
+                  placeholder="main"
+                  className="w-full h-9 px-3 rounded-lg border border-indigo-200 bg-white focus:border-[#5b21b6] focus:outline-none font-mono text-xs text-slate-900"
+                />
+              </div>
+              <div className="md:col-span-3">
+                <button
+                  type="button"
+                  disabled={checkingUpdate || applyingUpdate}
+                  onClick={() => void handleCheckUpdates()}
+                  className="w-full h-9 px-4 rounded-xl bg-gradient-to-r from-[#5b21b6] to-[#7c3aed] hover:from-[#4c1d95] hover:to-[#6d28d9] disabled:opacity-55 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer whitespace-nowrap"
+                >
+                  {checkingUpdate ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  Cek Pembaruan
+                </button>
+              </div>
+            </div>
+
+            {updateError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2">
+                <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <span>{updateError}</span>
+              </div>
+            )}
+
+            {updateStatus && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="rounded-lg bg-white border border-slate-200 p-3">
+                    <div className="text-[11px] font-semibold text-slate-500">Status Koneksi</div>
+                    <div className="font-bold text-slate-900 mt-0.5">
+                      {updateStatus.source === 'local-git'
+                        ? 'Git Server Aktif'
+                        : updateStatus.source === 'github-api'
+                          ? 'Mode Baca GitHub API'
+                          : 'Belum Terhubung Git'}
+                    </div>
+                    <div className="text-[11px] font-mono text-slate-500 mt-0.5 truncate">
+                      {updateStatus.repoDisplay || `v${updateStatus.appVersion}`}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-slate-200 p-3">
+                    <div className="text-[11px] font-semibold text-slate-500">Commit Terpasang</div>
+                    <div className="font-mono font-bold text-[#461b8d] mt-0.5">
+                      {updateStatus.currentCommit || `v${updateStatus.appVersion}`}
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                      {updateStatus.currentMessage || 'Tidak ada riwayat git lokal'}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-white border border-slate-200 p-3">
+                    <div className="text-[11px] font-semibold text-slate-500">
+                      Terbaru di GitHub ({updateStatus.branch})
+                    </div>
+                    <div className="font-mono font-bold text-emerald-700 mt-0.5">
+                      {updateStatus.latestCommit || '-'}
+                      {updateStatus.hasUpdate ? ` (+${updateStatus.behindCount} baru)` : ''}
+                    </div>
+                    <div className="text-[11px] text-slate-600 mt-0.5 truncate">
+                      {updateStatus.latestMessage || 'Belum diperiksa'}
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={`p-3 rounded-xl border text-xs font-medium flex items-start gap-2 ${
+                    updateStatus.hasUpdate
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : updateStatus.dirtyFiles.length > 0
+                        ? 'bg-rose-50 border-rose-200 text-rose-900'
+                        : updateStatus.source === 'unavailable'
+                          ? 'bg-indigo-50 border-indigo-200 text-indigo-900'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  }`}
+                >
+                  {updateStatus.source === 'unavailable' || updateStatus.dirtyFiles.length > 0 ? (
+                    <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{updateStatus.notice}</span>
+                </div>
+
+                {updateStatus.commits.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-700">
+                      {updateStatus.hasUpdate ? 'Daftar Pembaruan yang Akan Ditarik' : 'Riwayat Commit Terbaru di GitHub'}
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-48 overflow-y-auto">
+                      {updateStatus.commits.map((c) => (
+                        <div key={c.hash + c.message} className="px-3.5 py-2 text-xs flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <span className="font-mono font-semibold text-[#5b21b6] mr-2">{c.hash}</span>
+                            <span className="text-slate-800">{c.message}</span>
+                            <div className="text-[11px] text-slate-500 mt-0.5">{c.author}</div>
+                          </div>
+                          <span className="text-[11px] text-slate-500 whitespace-nowrap tabular-nums shrink-0">
+                            {c.date ? formatDateId(c.date) : '-'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {updateStatus.canAutoUpdate && (
+                  <form
+                    onSubmit={handleApplyUpdate}
+                    className="p-3.5 rounded-xl bg-amber-50/90 border border-amber-300 flex flex-col sm:flex-row sm:items-center gap-2.5"
+                  >
+                    <input
+                      type="text"
+                      value={updateConfirmPhrase}
+                      onChange={(e) => setUpdateConfirmPhrase(e.target.value)}
+                      placeholder='Ketik "UPDATE SIMSAR" untuk konfirmasi'
+                      className="flex-1 max-w-xs h-9 px-3 rounded-lg border border-amber-400 bg-white text-xs font-mono"
+                    />
+                    <button
+                      type="submit"
+                      disabled={applyingUpdate || updateConfirmPhrase !== 'UPDATE SIMSAR'}
+                      className="h-9 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      {applyingUpdate ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      Update Sekarang dari GitHub
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {updateResult && (
+              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                <div
+                  className={`px-3.5 py-2 text-xs font-bold ${
+                    updateResult.ok ? 'bg-emerald-100 text-emerald-900' : 'bg-rose-100 text-rose-900'
+                  }`}
+                >
+                  {updateResult.message}
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {updateResult.steps.map((s) => (
+                    <div key={s.step} className="px-3.5 py-2.5 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900 inline-flex items-center gap-1.5">
+                          {s.ok ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                          )}
+                          {s.step}
+                        </span>
+                        <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                          {(s.durationMs / 1000).toFixed(1)}s
+                        </span>
+                      </div>
+                      {s.output && (
+                        <pre className="text-[11px] font-mono bg-slate-900 text-slate-100 rounded-lg p-2 overflow-x-auto max-h-28">
+                          {s.output}
+                        </pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {updateResult.ok && updateResult.restartScheduled && (
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+                    <span className="text-xs text-slate-600">
+                      Tunggu beberapa detik hingga layanan aktif kembali, lalu muat ulang halaman.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="h-8 px-3 rounded-lg bg-[#5b21b6] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Muat Ulang Halaman
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <p className="text-xs text-slate-600 leading-relaxed">
-            Sesuaikan informasi repositori GitHub dan server internal sekolah di bawah ini. Seluruh perintah akan menyesuaikan otomatis dan dapat langsung disalin ke konsol VM Ubuntu (Proxmox). Preferensi ini hanya disimpan lokal di browser Anda (tanpa menyimpan token/kata sandi).
+            Sesuaikan informasi server internal sekolah di bawah ini agar perintah <span className="font-mono">git clone</span>, <span className="font-mono">git pull</span>, dan skrip <span className="font-mono">update-simsar.sh</span> mengikuti folder serta layanan di VM Ubuntu (Proxmox). Preferensi ini hanya disimpan lokal di browser Anda (tanpa menyimpan token/kata sandi).
           </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="md:col-span-2">
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                URL Repositori GitHub
-              </label>
-              <input
-                type="text"
-                value={gitPrefs.repoUrl}
-                onChange={(e) => setGitPrefs((p) => ({ ...p, repoUrl: e.target.value }))}
-                placeholder="https://github.com/organisasi/simsar-smkn1geger.git"
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                Branch
-              </label>
-              <input
-                type="text"
-                value={gitPrefs.branch}
-                onChange={(e) => setGitPrefs((p) => ({ ...p, branch: e.target.value }))}
-                placeholder="main"
-                className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-[#f6f8fd] focus:bg-white font-mono text-xs text-slate-900"
-              />
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
               <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                 Direktori di Server

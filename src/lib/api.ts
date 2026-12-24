@@ -64,6 +64,50 @@ export interface ImportCommitResponse {
   snapshot: BootstrapSnapshot;
 }
 
+export interface UpdateCommitInfo {
+  hash: string;
+  message: string;
+  author: string;
+  date: string;
+}
+
+export interface UpdateStatusResponse {
+  appVersion: string;
+  isGitRepo: boolean;
+  repoDisplay: string;
+  branch: string;
+  currentCommit: string | null;
+  currentMessage: string | null;
+  currentDate: string | null;
+  latestCommit: string | null;
+  latestMessage: string | null;
+  latestDate: string | null;
+  behindCount: number;
+  aheadCount: number;
+  hasUpdate: boolean;
+  dirtyFiles: string[];
+  canAutoUpdate: boolean;
+  isProduction: boolean;
+  source: 'local-git' | 'github-api' | 'unavailable';
+  commits: UpdateCommitInfo[];
+  notice: string;
+}
+
+export interface ApplyUpdateResponse {
+  ok: boolean;
+  previousCommit: string;
+  newCommit: string;
+  backupFile: string | null;
+  restartScheduled: boolean;
+  steps: Array<{
+    step: string;
+    ok: boolean;
+    durationMs: number;
+    output: string;
+  }>;
+  message: string;
+}
+
 let sessionToken: string | null = null;
 
 export function setSessionToken(token: string | null): void {
@@ -303,5 +347,18 @@ export const api = {
     request<ImportCommitResponse>(`/api/import/${target}/commit`, {
       method: 'POST',
       body: JSON.stringify(body),
+    }),
+
+  checkUpdates: (params?: { repoUrl?: string; branch?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.repoUrl) qs.set('repoUrl', params.repoUrl);
+    if (params?.branch) qs.set('branch', params.branch);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return request<UpdateStatusResponse>(`/api/admin/system/update-status${suffix}`);
+  },
+  applyUpdate: (confirmPhrase: string) =>
+    request<ApplyUpdateResponse>('/api/admin/system/apply-update', {
+      method: 'POST',
+      body: JSON.stringify({ confirmPhrase }),
     }),
 };

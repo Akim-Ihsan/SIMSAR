@@ -37,6 +37,7 @@ import {
   type DuplicateMode,
   type ImportTarget,
 } from './server/importer.ts';
+import { applyGitHubUpdate, checkForUpdates } from './server/updater.ts';
 import type { Inventaris, UserRole } from './src/types/simsar.ts';
 import { computeKondisi } from './src/types/simsar.ts';
 
@@ -1306,6 +1307,44 @@ app.post('/api/admin/reset-data', requireAuth, requireRole('admin'), (req: Authe
   const summary = resetTransactionalData(db);
   persistDb(db);
   res.json({ summary, snapshot: buildSnapshot(db, req.authUser!.role) });
+});
+
+app.get('/api/admin/system/update-status', requireAuth, requireRole('admin'), async (req, res) => {
+  try {
+    const repoUrl = typeof req.query.repoUrl === 'string' ? req.query.repoUrl.slice(0, 200) : undefined;
+    const branch = typeof req.query.branch === 'string' ? req.query.branch.slice(0, 80) : undefined;
+    const status = await checkForUpdates(repoUrl, branch);
+    res.json(status);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Gagal memeriksa pembaruan dari GitHub.';
+    res.status(400).json({ error: message });
+  }
+});
+
+const applyUpdateSchema = z.object({
+  confirmPhrase: z.string().trim(),
+});
+
+app.post('/api/admin/system/apply-update', requireAuth, requireRole('admin'), async (req, res) => {
+  const parsed = applyUpdateSchema.safeParse(req.body);
+  if (!parsed.success || parsed.data.confirmPhrase !== 'UPDATE SIMSAR') {
+    res.status(400).json({ error: 'Ketik persis "UPDATE SIMSAR" untuk konfirmasi pembaruan server.' });
+    return;
+  }
+  try {
+    const result = await applyGitHubUpdate();
+    res.json(result);
+    if (result.ok && result.restartScheduled) {
+      setTimeout(() => {
+        console.log('Restarting SIMSAR server after successful GitHub update...');
+        process.exit(0);
+      }, 800);
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Gagal menjalankan pembaruan dari GitHub.';
+    const status = message.includes('sedang berjalan') ? 409 : 400;
+    res.status(status).json({ error: message });
+  }
 });
 
 // Keep nextBarcode exported/used cleanly for barcode test preview if needed
