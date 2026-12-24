@@ -124,22 +124,33 @@ function safeBranch(raw: string | undefined, fallback = 'main'): string {
 async function runCmd(
   bin: string,
   args: string[],
-  timeoutMs = 120_000
+  timeoutMs = 120_000,
+  extraEnv?: Record<string, string>
 ): Promise<{ stdout: string; stderr: string }> {
-  const result = await execFileAsync(bin, args, {
-    cwd: APP_ROOT,
-    timeout: timeoutMs,
-    maxBuffer: 2 * 1024 * 1024,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
-    },
-  });
-  return {
-    stdout: String(result.stdout || '').trim(),
-    stderr: String(result.stderr || '').trim(),
-  };
+  try {
+    const result = await execFileAsync(bin, args, {
+      cwd: APP_ROOT,
+      timeout: timeoutMs,
+      maxBuffer: 2 * 1024 * 1024,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        GIT_TERMINAL_PROMPT: '0',
+        ...(extraEnv || {}),
+      },
+    });
+    return {
+      stdout: String(result.stdout || '').trim(),
+      stderr: String(result.stderr || '').trim(),
+    };
+  } catch (err) {
+    const e = err as { message?: string; stdout?: string; stderr?: string };
+    const detail = [String(e.stderr || '').trim(), String(e.stdout || '').trim()]
+      .filter(Boolean)
+      .join('\n')
+      .slice(-900);
+    throw new Error(detail || e.message || `Perintah ${bin} gagal.`);
+  }
 }
 
 async function isInsideGitRepo(): Promise<boolean> {
@@ -521,13 +532,32 @@ export async function applyGitHubUpdate(): Promise<ApplyUpdateResult> {
       };
     }
 
-    // Step 3: Install dependencies cleanly
-    const installOk = await execStep('Pasang dependensi (npm)', async () => {
-      const hasLock = fs.existsSync(path.resolve(APP_ROOT, 'package-lock.json'));
-      const args = hasLock
-        ? ['ci', '--no-audit', '--no-fund']
-        : ['install', '--no-audit', '--no-fund'];
-      const { stdout, stderr } = await runCmd('npm', args, 180_000);
+    // Step 4: Install dependencies only when needed (and always include devDependencies for vite/esbuild)
+    const installOk = await execStep('Periksa & pasang dependensi (npm)', async () => {
+      const hasVite = fs.existsSync(path.resolve(APP_ROOT, 'node_modules', '.bin', 'vite'));
+      const hasEsbuild = fs.existsSync(path.resolve(APP_ROOT, 'node_modules', '.bin', 'esbuild'));
+      let depsChanged = true;
+      try {
+        const diff = await runCmd(
+          'git',
+          ['diff', '--name-only', previousCommit, 'HEAD', '--', 'package.json', 'package-lock.json'],
+          5000
+        );
+        depsChanged = diff.stdout.trim().length > 0;
+      } catch {
+        depsChanged = true;
+      }
+
+      if (!depsChanged && hasVite && hasEsbuild) {
+        return 'package.json tidak berubah dan dependensi build lengkap — langkah npm install dilewati.';
+      }
+
+      const { stdout, stderr } = await runCmd(
+        'npm',
+        ['install', '--include=dev', '--no-audit', '--no-fund'],
+        180_000,
+        { NODE_ENV: 'development', npm_config_omit: '' }
+      );
       return [stdout, stderr].filter(Boolean).join('\n').slice(-900) || 'Dependensi terpasang.';
     });
     if (!installOk) {
@@ -538,13 +568,15 @@ export async function applyGitHubUpdate(): Promise<ApplyUpdateResult> {
         backupFile,
         restartScheduled: false,
         steps,
-        message: 'Gagal memasang dependensi npm. Periksa koneksi internet server atau log.',
+        message: 'Gagal memasang dependensi npm. Lihat rincian log di bawah untuk penyebab pastinya.',
       };
     }
 
-    // Step 4: Build production assets & server bundle
+    // Step 5: Build production assets & server bundle
     const buildOk = await execStep('Build aplikasi produksi (npm run build)', async () => {
-      const { stdout, stderr } = await runCmd('npm', ['run', 'build'], 180_000);
+      const { stdout, stderr } = await runCmd('npm', ['run', 'build'], 180_000, {
+        NODE_ENV: 'production',
+      });
       return [stdout, stderr].filter(Boolean).join('\n').slice(-900) || 'Build produksi selesai.';
     });
     if (!buildOk) {
