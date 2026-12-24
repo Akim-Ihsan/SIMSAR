@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Camera, Check, Loader2, X } from 'lucide-react';
+import { Camera, Check, FileText, Loader2, X } from 'lucide-react';
 import { api, type ScanNotaResponse, type ScannedNotaItem } from '../lib/api';
 import {
   computeKondisi,
@@ -148,6 +148,7 @@ export function InventarisFormModal({
     currentSnap: BootstrapSnapshot
   ): Promise<BootstrapSnapshot> {
     if (!attachReceipt || !scanPreview || editingItem) return currentSnap;
+    if (scanPreview.startsWith('data:application/pdf')) return currentSnap;
     const base64Part = scanPreview.split(',')[1] || '';
     const approxBytes = Math.floor((base64Part.length * 3) / 4);
     if (approxBytes > 3 * 1024 * 1024) return currentSnap;
@@ -195,8 +196,17 @@ export function InventarisFormModal({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      setScanError('Ukuran foto nota maksimal 4 MB.');
+    const lowerName = file.name.toLowerCase();
+    const isPdfFile = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
+    const isImageFile =
+      ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type) ||
+      /\.(png|jpe?g|webp)$/.test(lowerName);
+    if (!isPdfFile && !isImageFile) {
+      setScanError('Format file nota harus PNG, JPEG, WEBP, atau PDF.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      setScanError('Ukuran file nota maksimal 6 MB.');
       return;
     }
     setScanError('');
@@ -205,7 +215,13 @@ export function InventarisFormModal({
 
     const reader = new FileReader();
     reader.onload = async () => {
-      const dataUrl = String(reader.result || '');
+      let dataUrl = String(reader.result || '');
+      if (isPdfFile && !dataUrl.startsWith('data:application/pdf;base64,')) {
+        const commaIdx = dataUrl.indexOf(',');
+        if (commaIdx !== -1) {
+          dataUrl = `data:application/pdf;base64,${dataUrl.slice(commaIdx + 1)}`;
+        }
+      }
       setScanPreview(dataUrl);
       setScanning(true);
       try {
@@ -221,10 +237,10 @@ export function InventarisFormModal({
             'success'
           );
         } else {
-          setScanError('Tidak ada daftar barang yang terbaca. Pastikan foto jelas dan tidak miring.');
+          setScanError('Tidak ada daftar barang yang terbaca. Pastikan foto atau dokumen PDF jelas.');
         }
       } catch (err) {
-        setScanError(err instanceof Error ? err.message : 'Gagal membaca foto nota.');
+        setScanError(err instanceof Error ? err.message : 'Gagal membaca file nota.');
       } finally {
         setScanning(false);
       }
@@ -407,17 +423,26 @@ export function InventarisFormModal({
                 <div>
                   <h3 className="text-sm font-bold text-[#2b1463]">Scan Nota Otomatis</h3>
                   <p className="mt-0.5 text-xs text-slate-700 leading-relaxed">
-                    Unggah foto nota, kuitansi, atau faktur. Data barang dibaca otomatis dan dapat
-                    diperiksa atau diedit sebelum disimpan.
+                    Unggah foto atau dokumen PDF nota, kuitansi, atau faktur. Data barang dibaca
+                    otomatis dan dapat diperiksa atau diedit sebelum disimpan.
                   </p>
                 </div>
-                {scanPreview && (
-                  <img
-                    src={scanPreview}
-                    alt="Pratinjau nota"
-                    className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-white"
-                  />
-                )}
+                {scanPreview &&
+                  (scanPreview.startsWith('data:application/pdf') ? (
+                    <div
+                      className="w-12 h-12 rounded-lg border border-[#4F39B8]/25 bg-white flex flex-col items-center justify-center shrink-0 text-[#4F39B8]"
+                      title="Dokumen PDF"
+                    >
+                      <FileText className="w-5 h-5" />
+                      <span className="text-[9px] font-bold leading-none mt-0.5">PDF</span>
+                    </div>
+                  ) : (
+                    <img
+                      src={scanPreview}
+                      alt="Pratinjau nota"
+                      className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0 bg-white"
+                    />
+                  ))}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
@@ -427,18 +452,17 @@ export function InventarisFormModal({
                   ) : (
                     <Camera className="w-3.5 h-3.5" />
                   )}
-                  <span>{scanning ? 'Membaca nota...' : 'Pilih Foto Nota'}</span>
+                  <span>{scanning ? 'Membaca nota...' : 'Pilih Foto / PDF Nota'}</span>
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    capture="environment"
+                    accept="image/png,image/jpeg,image/webp,application/pdf,.pdf"
                     onChange={handleReceiptFileChange}
                     disabled={scanning || bulkSaving}
                     className="sr-only"
                   />
                 </label>
-                <span className="text-xs text-slate-500 truncate max-w-[240px]">
-                  {scanFileName || 'Belum ada foto (PNG/JPEG/WEBP, maks. 4 MB)'}
+                <span className="text-xs text-slate-500 truncate max-w-[260px]">
+                  {scanFileName || 'Belum ada file (PNG/JPEG/WEBP/PDF, maks. 6 MB)'}
                 </span>
                 {(scanPreview || scanError) && !scanning && (
                   <button
@@ -555,15 +579,21 @@ export function InventarisFormModal({
                     </div>
                   )}
 
-                  <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={attachReceipt}
-                      onChange={(e) => setAttachReceipt(e.target.checked)}
-                      className="rounded border-slate-300 text-[#4F39B8]"
-                    />
-                    <span>Lampirkan foto nota sebagai bukti dokumentasi barang (maks. 3 MB)</span>
-                  </label>
+                  {!scanPreview?.startsWith('data:application/pdf') ? (
+                    <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={attachReceipt}
+                        onChange={(e) => setAttachReceipt(e.target.checked)}
+                        className="rounded border-slate-300 text-[#4F39B8]"
+                      />
+                      <span>Lampirkan foto nota sebagai bukti dokumentasi barang (maks. 3 MB)</span>
+                    </label>
+                  ) : (
+                    <p className="text-[11px] text-slate-500">
+                      Lampiran otomatis galeri foto hanya tersedia untuk file gambar (PNG/JPEG/WEBP).
+                    </p>
+                  )}
 
                   {scanResult.catatan_umum && (
                     <div className="text-[11px] text-amber-800">{scanResult.catatan_umum}</div>

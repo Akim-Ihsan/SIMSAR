@@ -36,12 +36,15 @@ function getClient(): GoogleGenAI {
   });
 }
 
+export type ReceiptMimeType = 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf';
+
 export async function analyzeReceiptImage(
-  mimeType: 'image/png' | 'image/jpeg' | 'image/webp',
+  mimeType: ReceiptMimeType,
   base64Data: string,
   kategoriList: Kategori[]
 ): Promise<ScanNotaResult> {
   const ai = getClient();
+  const isPdf = mimeType === 'application/pdf';
 
   const kategoriGuide = kategoriList
     .filter((k) => k.aktif)
@@ -49,10 +52,11 @@ export async function analyzeReceiptImage(
     .join('\n');
 
   const systemInstruction = `Anda adalah asisten ekstraksi data nota/faktur pengadaan sarana dan prasarana sekolah Indonesia (SMK Negeri 1 Geger).
-Tugas: baca foto nota, kuitansi, faktur, atau invoice (ketik maupun tulisan tangan) dan ekstrak seluruh barang inventaris secara akurat.
+Tugas: baca foto atau dokumen PDF nota, kuitansi, faktur, e-receipt, atau invoice (ketik, tulisan tangan, maupun PDF multi-halaman) dan ekstrak seluruh barang inventaris secara akurat.
 
 Aturan ketat:
 - Jangan mengarang nilai yang tidak terbaca; isi string kosong "" jika tidak tertera.
+- Jika dokumen PDF memiliki lebih dari satu halaman, ekstrak seluruh baris barang dari semua halaman tanpa menduplikasi baris subtotal, total akhir, ongkir, atau pajak (PPN/PPh) sebagai barang inventaris.
 - Pisahkan setiap baris barang yang berbeda ke dalam array "items".
 - "harga_total" adalah total harga per baris barang dalam angka Rupiah bulat (tanpa "Rp", titik, atau koma). Jika hanya tertera harga satuan dan jumlah, kalikan menjadi total baris.
 - "tanggal_pembelian" dalam format YYYY-MM-DD (kosongkan "" jika tidak terbaca).
@@ -66,14 +70,22 @@ ${kategoriGuide}
     generation_config: { thinking_level: 'low' },
     store: false,
     input: [
-      {
-        type: 'image',
-        mime_type: mimeType,
-        data: base64Data,
-      },
+      isPdf
+        ? {
+            type: 'document',
+            mime_type: 'application/pdf',
+            data: base64Data,
+          }
+        : {
+            type: 'image',
+            mime_type: mimeType,
+            data: base64Data,
+          },
       {
         type: 'text',
-        text: 'Ekstrak informasi toko, tanggal, nomor nota, dan seluruh daftar barang beserta jumlah, harga total baris, merk, tipe/model, nomor seri (bila ada), dan kategori kode terbaik dari foto nota ini.',
+        text: isPdf
+          ? 'Ekstrak informasi toko, tanggal, nomor nota/faktur, dan seluruh daftar barang dari semua halaman dokumen PDF ini beserta jumlah, harga total baris, merk, tipe/model, nomor seri (bila ada), dan kategori kode terbaik.'
+          : 'Ekstrak informasi toko, tanggal, nomor nota, dan seluruh daftar barang beserta jumlah, harga total baris, merk, tipe/model, nomor seri (bila ada), dan kategori kode terbaik dari foto nota ini.',
       },
     ],
     response_format: {
@@ -118,7 +130,7 @@ ${kategoriGuide}
   try {
     parsedJson = JSON.parse(rawText);
   } catch {
-    throw new Error('Format hasil pembacaan nota tidak valid. Coba foto yang lebih jelas.');
+    throw new Error('Format hasil pembacaan nota tidak valid. Coba foto atau dokumen PDF yang lebih jelas.');
   }
 
   const validated = scanNotaResultSchema.safeParse(parsedJson);

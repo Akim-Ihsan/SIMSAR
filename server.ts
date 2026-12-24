@@ -354,25 +354,35 @@ app.post('/api/inventaris', requireAuth, requireRole('admin', 'operator'), (req:
 
 app.post('/api/inventaris/scan-nota', requireAuth, requireRole('admin', 'operator'), async (req: AuthedRequest, res) => {
   const schema = z.object({
-    dataUrl: z.string().min(30).max(6_500_000),
+    dataUrl: z.string().min(30).max(9_000_000),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'File gambar nota tidak valid.' });
+    res.status(400).json({ error: 'File nota tidak valid atau melebihi batas 6 MB.' });
     return;
   }
-  const match = parsed.data.dataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/);
+  const match = parsed.data.dataUrl.match(
+    /^data:(image\/(?:png|jpeg|jpg|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/
+  );
   if (!match) {
-    res.status(400).json({ error: 'Format foto nota harus PNG, JPEG, atau WEBP.' });
+    res.status(400).json({ error: 'Format file nota harus PNG, JPEG, WEBP, atau PDF.' });
     return;
   }
   const mimeRaw = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
-  const mimeType = mimeRaw as 'image/png' | 'image/jpeg' | 'image/webp';
+  const mimeType = mimeRaw as 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf';
   const base64Data = match[2];
-  const approxBytes = Math.floor((base64Data.length * 3) / 4);
-  if (approxBytes > 4 * 1024 * 1024) {
-    res.status(400).json({ error: 'Ukuran foto nota maksimal 4 MB.' });
+  const padding = base64Data.endsWith('==') ? 2 : base64Data.endsWith('=') ? 1 : 0;
+  const decodedBytes = Math.floor((base64Data.length * 3) / 4) - padding;
+  if (decodedBytes > 6 * 1024 * 1024) {
+    res.status(400).json({ error: 'Ukuran file nota maksimal 6 MB.' });
     return;
+  }
+  if (mimeType === 'application/pdf') {
+    const header = Buffer.from(base64Data.slice(0, 16), 'base64').toString('ascii');
+    if (!header.startsWith('%PDF-')) {
+      res.status(400).json({ error: 'File PDF nota tidak valid atau rusak.' });
+      return;
+    }
   }
 
   try {
@@ -380,12 +390,12 @@ app.post('/api/inventaris/scan-nota', requireAuth, requireRole('admin', 'operato
     const result = await analyzeReceiptImage(mimeType, base64Data, db.kategori);
     res.json(result);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Gagal memindai foto nota.';
+    const msg = err instanceof Error ? err.message : 'Gagal memindai file nota.';
     const isKeyErr = /API_KEY|GEMINI_API_KEY|PERMISSION_DENIED/i.test(msg);
     const isQuotaErr = /RESOURCE_EXHAUSTED|quota|429/i.test(msg);
     res.status(isQuotaErr ? 429 : isKeyErr ? 503 : 500).json({
       error: isQuotaErr
-        ? 'Kuota pemindaian AI sementara habis. Silakan coba beberapa saat lagi atau periksa billing API key di Settings > Secrets.'
+        ? 'Kuota pemindaian AI sementara habis. Silakan coba beberapa saat lagi atau periksa kuota/billing GEMINI_API_KEY di server.'
         : msg,
     });
   }
