@@ -38,8 +38,15 @@ import {
   type ImportTarget,
 } from './server/importer.ts';
 import { applyGitHubUpdate, checkForUpdates } from './server/updater.ts';
+import {
+  deleteBackupFile,
+  listBackups,
+  resolveSafeBackupPath,
+  restoreFromBackupFile,
+  restoreFromPayload,
+} from './server/backups.ts';
 import type { Inventaris, UserRole } from './src/types/simsar.ts';
-import { computeKondisi } from './src/types/simsar.ts';
+import { computeKondisi, DEFAULT_SCHOOL_PROFILE, formatNomorBa } from './src/types/simsar.ts';
 
 interface AuthedRequest extends Request {
   authUser?: StoredUser;
@@ -47,7 +54,7 @@ interface AuthedRequest extends Request {
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // Baseline security headers (avoid X-Frame-Options so iframe preview works)
 app.use((_req, res, next) => {
@@ -745,7 +752,11 @@ app.post('/api/serah-terima', requireAuth, requireRole('admin', 'operator'), (re
   const d = parsed.data;
   const year = d.tanggal.slice(0, 4);
   const seq = db.berita_acara.length + 1;
-  const nomorBa = `BAST/${String(seq).padStart(3, '0')}/SARPRAS/${year}`;
+  const nomorBa = formatNomorBa(
+    db.school_profile?.format_nomor_ba || DEFAULT_SCHOOL_PROFILE.format_nomor_ba,
+    seq,
+    year
+  );
   const ts = nowIso();
 
   const ba = {
@@ -1291,6 +1302,95 @@ app.get('/api/admin/backup', requireAuth, requireRole('admin'), (_req, res) => {
     `attachment; filename="simsar-backup-${todayDate()}.json"`
   );
   res.send(JSON.stringify(safeBackup, null, 2));
+});
+
+app.get('/api/admin/backups', requireAuth, requireRole('admin'), (_req, res) => {
+  try {
+    res.json({ backups: listBackups() });
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Gagal membaca daftar cadangan.' });
+  }
+});
+
+app.get('/api/admin/backups/:filename', requireAuth, requireRole('admin'), (req, res) => {
+  const filename = String(req.params.filename || '');
+  const target = resolveSafeBackupPath(filename);
+  if (!target || !fs.existsSync(target)) {
+    res.status(404).json({ error: 'File cadangan tidak ditemukan.' });
+    return;
+  }
+  const safeName = path.basename(target);
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+  fs.createReadStream(target).pipe(res);
+});
+
+app.delete('/api/admin/backups/:filename', requireAuth, requireRole('admin'), (req, res) => {
+  const filename = String(req.params.filename || '');
+  const ok = deleteBackupFile(filename);
+  if (!ok) {
+    res.status(404).json({ error: 'File cadangan tidak ditemukan.' });
+    return;
+  }
+  res.json({ ok: true, backups: listBackups() });
+});
+
+const restoreBackupSchema = z.object({
+  filename: z.string().trim().min(3).max(160).optional(),
+  backupData: z.unknown().optional(),
+});
+
+app.post('/api/admin/backups/restore', requireAuth, requireRole('admin'), (req: AuthedRequest, res) => {
+  const parsed = restoreBackupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: zodErrorMessage(parsed.error) });
+    return;
+  }
+  try {
+    const result = parsed.data.filename
+      ? restoreFromBackupFile(parsed.data.filename)
+      : restoreFromPayload(parsed.data.backupData);
+    const db = getDb();
+    res.json({
+      ...result,
+      backups: listBackups(),
+      snapshot: buildSnapshot(db, req.authUser!.role),
+    });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Gagal memulihkan cadangan.' });
+  }
+});
+
+const schoolProfileSchema = z.object({
+  instansi_baris_1: z.string().trim().min(1).max(120),
+  instansi_baris_2: z.string().trim().max(120).default(''),
+  nama_sekolah: z.string().trim().min(2).max(120),
+  alamat: z.string().trim().max(220).default(''),
+  kontak: z.string().trim().max(240).default(''),
+  kota_dokumen: z.string().trim().max(80).default('Geger'),
+  kepala_sekolah_nama: z.string().trim().max(120).default(''),
+  kepala_sekolah_nip: z.string().trim().max(60).default(''),
+  waka_sarpras_nama: z.string().trim().max(120).default(''),
+  waka_sarpras_nip: z.string().trim().max(60).default(''),
+  pengurus_barang_nama: z.string().trim().max(120).default(''),
+  pengurus_barang_nip: z.string().trim().max(60).default(''),
+  format_nomor_ba: z.string().trim().min(3).max(80).default(DEFAULT_SCHOOL_PROFILE.format_nomor_ba),
+  catatan_kaki_dir: z.string().trim().max(400).default(DEFAULT_SCHOOL_PROFILE.catatan_kaki_dir),
+});
+
+app.put('/api/admin/school-profile', requireAuth, requireRole('admin'), (req: AuthedRequest, res) => {
+  const parsed = schoolProfileSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: zodErrorMessage(parsed.error) });
+    return;
+  }
+  const db = getDb();
+  db.school_profile = { ...parsed.data };
+  persistDb(db);
+  res.json({
+    school_profile: db.school_profile,
+    snapshot: buildSnapshot(db, req.authUser!.role),
+  });
 });
 
 const resetSchema = z.object({

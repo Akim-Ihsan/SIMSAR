@@ -95,7 +95,7 @@ export function RiwayatView({ snapshot, onSelectItem, onNotify }: RiwayatViewPro
       </div>
 
       <div className="hidden print:block mb-4">
-        <KopSuratResmi />
+        <KopSuratResmi profile={snapshot.school_profile} />
         <div className="text-center mt-3">
           <h2 className="font-display text-base font-bold uppercase tracking-wide text-black">
             Riwayat Audit &amp; Mutasi Inventaris

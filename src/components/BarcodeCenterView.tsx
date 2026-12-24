@@ -238,7 +238,7 @@ export function BarcodeCenterView({
       ) : (
         <>
           <div className="hidden print:block mb-4">
-            <KopSuratResmi compact />
+            <KopSuratResmi compact profile={snapshot.school_profile} />
             <div className="text-center text-xs font-bold uppercase tracking-wide mt-2 mb-1">
               Daftar Label Barcode Inventaris ({visibleUnits.length} Label)
             </div>

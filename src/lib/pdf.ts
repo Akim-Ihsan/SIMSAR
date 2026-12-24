@@ -2,6 +2,7 @@ import JsBarcode from 'jsbarcode';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
+  DEFAULT_SCHOOL_PROFILE,
   formatDateId,
   formatRupiah,
   type BeritaAcara,
@@ -9,6 +10,8 @@ import {
   type Inventaris,
   type InventarisRiwayat,
   type InventarisUnit,
+  type Ruangan,
+  type SchoolProfile,
 } from '../types/simsar';
 
 let cachedLogoDataUrl: string | null = null;
@@ -42,13 +45,27 @@ export function isEmbeddedIframe(): boolean {
   }
 }
 
+function resolveProfile(profile?: SchoolProfile): SchoolProfile {
+  return { ...DEFAULT_SCHOOL_PROFILE, ...(profile || {}) };
+}
+
+function formatSignName(name: string): string {
+  return name.trim() || '( __________________________ )';
+}
+
+function formatSignNip(nip: string): string {
+  return nip.trim() ? `NIP. ${nip.trim()}` : 'NIP. ________________________';
+}
+
 function drawKopSurat(
   doc: jsPDF,
   logoDataUrl: string | null,
   marginX: number,
   startY: number,
-  compact = false
+  compact = false,
+  profile?: SchoolProfile
 ): number {
+  const p = resolveProfile(profile);
   const pageWidth = doc.internal.pageSize.getWidth();
   const contentWidth = pageWidth - marginX * 2;
   const centerX = pageWidth / 2;
@@ -65,36 +82,32 @@ function drawKopSurat(
   doc.setTextColor(0, 0, 0);
   doc.setFont('times', 'normal');
   doc.setFontSize(compact ? 10 : 12.5);
-  doc.text('PEMERINTAH PROVINSI JAWA TIMUR', centerX, startY + (compact ? 4.5 : 5.5), {
+  doc.text(p.instansi_baris_1.toUpperCase(), centerX, startY + (compact ? 4.5 : 5.5), {
     align: 'center',
   });
 
-  doc.setFontSize(compact ? 10 : 12);
-  doc.text('DINAS PENDIDIKAN', centerX, startY + (compact ? 9 : 11), {
-    align: 'center',
-  });
+  if (p.instansi_baris_2) {
+    doc.setFontSize(compact ? 10 : 12);
+    doc.text(p.instansi_baris_2.toUpperCase(), centerX, startY + (compact ? 9 : 11), {
+      align: 'center',
+    });
+  }
 
   doc.setFont('times', 'bold');
   doc.setFontSize(compact ? 13 : 16.5);
-  doc.text('SMK NEGERI 1 GEGER', centerX, startY + (compact ? 14 : 17.5), {
+  doc.text(p.nama_sekolah.toUpperCase(), centerX, startY + (compact ? 14 : 17.5), {
     align: 'center',
   });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(compact ? 7.5 : 9);
-  doc.text(
-    'Desa Nglandung, Geger, Kab. Madiun, Jawa Timur 63171',
-    centerX,
-    startY + (compact ? 18 : 22),
-    { align: 'center' }
-  );
-  doc.setFontSize(compact ? 7 : 8.2);
-  doc.text(
-    'Telepon (0351) 366099, smkn1geger.kab.madiun@gmail.com, www.smkn1geger.sch.id',
-    centerX,
-    startY + (compact ? 21.3 : 25.8),
-    { align: 'center' }
-  );
+  if (p.alamat) {
+    doc.text(p.alamat, centerX, startY + (compact ? 18 : 22), { align: 'center' });
+  }
+  if (p.kontak) {
+    doc.setFontSize(compact ? 7 : 8.2);
+    doc.text(p.kontak, centerX, startY + (compact ? 21.3 : 25.8), { align: 'center' });
+  }
 
   // Double horizontal rule (garis tebal-tipis)
   const ruleY = startY + (compact ? 23.5 : 28.5);
@@ -178,7 +191,8 @@ export async function downloadLaporanPdf(
   const pageWidth = doc.internal.pageSize.getWidth();
   const todayStr = formatDateId(new Date().toISOString());
 
-  let y = drawKopSurat(doc, logo, marginX, 10, false);
+  const p = resolveProfile(snapshot.school_profile);
+  let y = drawKopSurat(doc, logo, marginX, 10, false, p);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
@@ -298,22 +312,22 @@ export async function downloadLaporanPdf(
     doc,
     marginX,
     getFinalY(doc, 100) + 12,
-    ['Mengetahui,', 'Kepala SMK Negeri 1 Geger'],
-    '( __________________________ )',
-    'NIP. ________________________',
-    [`Geger, ${todayStr}`, 'Pengurus Barang / Sarpras'],
-    '( __________________________ )',
-    'NIP. ________________________'
+    ['Mengetahui,', `Kepala ${p.nama_sekolah}`],
+    formatSignName(p.kepala_sekolah_nama),
+    formatSignNip(p.kepala_sekolah_nip),
+    [`${p.kota_dokumen || 'Geger'}, ${todayStr}`, 'Pengurus Barang / Sarpras'],
+    formatSignName(p.pengurus_barang_nama),
+    formatSignNip(p.pengurus_barang_nip)
   );
 
   // Page numbering footer
   const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
+  for (let pIdx = 1; pIdx <= totalPages; pIdx++) {
+    doc.setPage(pIdx);
     doc.setFontSize(7.5);
     doc.setTextColor(100, 116, 139);
     doc.text(
-      `SIMSAR SMK Negeri 1 Geger  ·  Halaman ${p} dari ${totalPages}`,
+      `SIMSAR ${p.nama_sekolah}  ·  Halaman ${pIdx} dari ${totalPages}`,
       pageWidth / 2,
       doc.internal.pageSize.getHeight() - 7,
       { align: 'center' }
@@ -337,7 +351,7 @@ export async function downloadBastPdf(
   const details = snapshot.berita_acara_detail.filter((d) => d.berita_acara_id === bast.id);
   const roomDest = snapshot.ruangan.find((r) => r.id === bast.ruangan_tujuan_id);
 
-  let y = drawKopSurat(doc, logo, marginX, 12, false);
+  let y = drawKopSurat(doc, logo, marginX, 12, false, snapshot.school_profile);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
@@ -450,7 +464,7 @@ export async function downloadRiwayatPdf(
   const pageWidth = doc.internal.pageSize.getWidth();
   const todayStr = formatDateId(new Date().toISOString());
 
-  const y = drawKopSurat(doc, logo, marginX, 10, false);
+  const y = drawKopSurat(doc, logo, marginX, 10, false, snapshot.school_profile);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(12);
@@ -541,7 +555,7 @@ export async function downloadBarcodePdf(
   const cardW = (usableW - gap * (cols - 1)) / cols;
   const cardH = cols === 4 ? 27 : 31;
 
-  let y = drawKopSurat(doc, logo, marginX, 10, true);
+  let y = drawKopSurat(doc, logo, marginX, 10, true, snapshot.school_profile);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.text(`DAFTAR LABEL BARCODE INVENTARIS (${units.length} LABEL)`, pageWidth / 2, y + 1, {
@@ -605,6 +619,205 @@ export async function downloadBarcodePdf(
   }
 
   const filename = `label-barcode-smkn1geger-${new Date().toISOString().slice(0, 10)}.pdf`;
+  doc.save(filename);
+  return filename;
+}
+
+export async function downloadDirPdf(
+  snapshot: BootstrapSnapshot,
+  room: Ruangan
+): Promise<string> {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const logo = await getJatimLogoDataUrl();
+  const p = resolveProfile(snapshot.school_profile);
+  const marginX = 14;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const todayStr = formatDateId(new Date().toISOString());
+
+  const items = snapshot.inventaris.filter((i) => i.ruangan_id === room.id);
+  const totalUnit = items.reduce((s, i) => s + i.jumlah, 0);
+  const totalBaik = items.reduce((s, i) => s + i.jumlah_baik, 0);
+  const totalRr = items.reduce((s, i) => s + i.jumlah_rusak_ringan, 0);
+  const totalRb = items.reduce((s, i) => s + i.jumlah_rusak_berat, 0);
+
+  let y = drawKopSurat(doc, logo, marginX, 10, false, p);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text('DAFTAR INVENTARIS RUANGAN (DIR)', pageWidth / 2, y + 1.5, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`${p.nama_sekolah}  ·  Dicetak tanggal ${todayStr}`, pageWidth / 2, y + 6, {
+    align: 'center',
+  });
+
+  // Room identity box
+  autoTable(doc, {
+    startY: y + 9,
+    margin: { left: marginX, right: marginX },
+    theme: 'grid',
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.3,
+      lineColor: [148, 163, 184],
+      lineWidth: 0.25,
+      textColor: [15, 23, 42],
+    },
+    body: [
+      [
+        { content: 'Nama Ruangan', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], cellWidth: 34 } },
+        { content: `${room.nama_ruangan} (${room.kode_ruangan})`, styles: { fontStyle: 'bold' } },
+        { content: 'Gedung / Unit', styles: { fontStyle: 'bold', fillColor: [241, 245, 249], cellWidth: 30 } },
+        { content: [room.gedung, room.unit].filter(Boolean).join(' · ') || '-' },
+      ],
+      [
+        { content: 'Penanggung Jawab', styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } },
+        { content: room.penanggung_jawab || '-' },
+        { content: 'Ringkasan Unit', styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } },
+        { content: `${items.length} jenis · ${totalUnit} unit (B: ${totalBaik} · RR: ${totalRr} · RB: ${totalRb})` },
+      ],
+    ],
+  });
+
+  autoTable(doc, {
+    startY: getFinalY(doc, y + 25) + 4.5,
+    margin: { left: marginX, right: marginX, bottom: 18 },
+    theme: 'grid',
+    styles: {
+      fontSize: 8,
+      cellPadding: 2.1,
+      lineColor: [148, 163, 184],
+      lineWidth: 0.22,
+      textColor: [15, 23, 42],
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [43, 20, 99],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+      fontSize: 8,
+    },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    columnStyles: {
+      0: { halign: 'center', cellWidth: 9 },
+      1: { cellWidth: 26, font: 'courier' },
+      5: { halign: 'center', cellWidth: 12 },
+      6: { halign: 'center', cellWidth: 11 },
+      7: { halign: 'center', cellWidth: 10 },
+      8: { halign: 'center', cellWidth: 10 },
+      9: { halign: 'center', cellWidth: 10 },
+      10: { cellWidth: 38, font: 'courier', fontSize: 7 },
+    },
+    head: [[
+      'No',
+      'Kode Barang',
+      'Nama Barang',
+      'Kategori',
+      'Merk / Tipe',
+      'Tahun',
+      'Jml',
+      'B',
+      'RR',
+      'RB',
+      'Kode Barcode / Keterangan',
+    ]],
+    body:
+      items.length === 0
+        ? [['', '', 'Belum ada barang inventaris tercatat di ruangan ini.', '', '', '', '', '', '', '', '']]
+        : items.map((item, idx) => {
+            const units = snapshot.inventaris_unit.filter((u) => u.inventaris_id === item.id);
+            const firstBc = units[0]?.kode_barcode || '';
+            const lastBc = units.length > 1 ? units[units.length - 1]?.kode_barcode : '';
+            const bcText = firstBc
+              ? lastBc && lastBc !== firstBc
+                ? `${firstBc}\ns.d. ${lastBc}`
+                : firstBc
+              : item.keterangan || '-';
+            const merkTipe = [item.merk, item.tipe_model].filter(Boolean).join(' ') || '-';
+            const kat = snapshot.kategori.find((k) => k.id === item.kategori_id)?.nama_kategori || '-';
+            return [
+              String(idx + 1),
+              item.kode_inventaris,
+              item.nama_barang,
+              kat,
+              merkTipe,
+              String(item.tahun_perolehan),
+              String(item.jumlah),
+              String(item.jumlah_baik),
+              String(item.jumlah_rusak_ringan),
+              String(item.jumlah_rusak_berat),
+              bcText,
+            ];
+          }),
+  });
+
+  let afterY = getFinalY(doc, 100) + 4;
+  if (p.catatan_kaki_dir) {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    const lines = doc.splitTextToSize(`Catatan: ${p.catatan_kaki_dir}`, pageWidth - marginX * 2) as string[];
+    doc.text(lines, marginX, afterY + 2);
+    afterY += lines.length * 3.8 + 4;
+  }
+
+  // 3-column signature block (Kepala Sekolah · Waka Sarpras / Pengurus Barang · PJ Ruangan)
+  let signY = afterY + 5;
+  if (signY + 38 > pageHeight - 10) {
+    doc.addPage();
+    signY = 22;
+  }
+  const colW = (pageWidth - marginX * 2) / 3;
+  const cols = [
+    {
+      title: ['Mengetahui,', `Kepala ${p.nama_sekolah}`],
+      name: formatSignName(p.kepala_sekolah_nama),
+      sub: formatSignNip(p.kepala_sekolah_nip),
+    },
+    {
+      title: ['Waka Sarpras / Pengurus Barang,', p.nama_sekolah],
+      name: formatSignName(p.waka_sarpras_nama || p.pengurus_barang_nama),
+      sub: formatSignNip(p.waka_sarpras_nama ? p.waka_sarpras_nip : p.pengurus_barang_nip),
+    },
+    {
+      title: [`${p.kota_dokumen || 'Geger'}, ${todayStr}`, 'Penanggung Jawab Ruangan'],
+      name: formatSignName(room.penanggung_jawab),
+      sub: 'NIP. ________________________',
+    },
+  ];
+  cols.forEach((col, i) => {
+    const cx = marginX + colW * (i + 0.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(15, 23, 42);
+    col.title.forEach((line, idx) => {
+      doc.text(line, cx, signY + idx * 4.2, { align: 'center' });
+    });
+    const nameY = signY + 24;
+    doc.setFont('helvetica', 'bold');
+    doc.text(col.name, cx, nameY, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(col.sub, cx, nameY + 4.2, { align: 'center' });
+  });
+
+  const totalPages = doc.getNumberOfPages();
+  for (let pIdx = 1; pIdx <= totalPages; pIdx++) {
+    doc.setPage(pIdx);
+    doc.setFontSize(7.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `DIR ${room.kode_ruangan} — ${room.nama_ruangan}  ·  SIMSAR ${p.nama_sekolah}  ·  Halaman ${pIdx} dari ${totalPages}`,
+      pageWidth / 2,
+      pageHeight - 6,
+      { align: 'center' }
+    );
+  }
+
+  const safeCode = room.kode_ruangan.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `DIR-${safeCode}-${new Date().toISOString().slice(0, 10)}.pdf`;
   doc.save(filename);
   return filename;
 }

@@ -14,7 +14,9 @@ export type NavPage =
   | 'sumber-dana'
   | 'kepemilikan'
   | 'laporan'
+  | 'dir'
   | 'users'
+  | 'profil-sekolah'
   | 'deployment';
 
 interface CommandPaletteProps {

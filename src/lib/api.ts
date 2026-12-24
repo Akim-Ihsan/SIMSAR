@@ -1,4 +1,4 @@
-import type { AuthSessionResponse, AuthStatusResponse, BootstrapSnapshot } from '../types/simsar';
+import type { AuthSessionResponse, AuthStatusResponse, BootstrapSnapshot, SchoolProfile } from '../types/simsar';
 
 export interface ScannedNotaItem {
   nama_barang: string;
@@ -107,6 +107,34 @@ export interface ApplyUpdateResponse {
     output: string;
   }>;
   message: string;
+}
+
+export interface BackupSummaryCounts {
+  users: number;
+  ruangan: number;
+  kategori: number;
+  sumber_dana: number;
+  kepemilikan: number;
+  inventaris: number;
+  inventaris_unit: number;
+  berita_acara: number;
+  inventaris_riwayat: number;
+}
+
+export interface BackupFileInfo {
+  filename: string;
+  sizeBytes: number;
+  createdAt: string;
+  valid: boolean;
+  counts: BackupSummaryCounts | null;
+}
+
+export interface RestoreBackupResponse {
+  safetyBackup: string | null;
+  counts: BackupSummaryCounts;
+  keptCurrentUsers: boolean;
+  backups: BackupFileInfo[];
+  snapshot: BootstrapSnapshot;
 }
 
 let sessionToken: string | null = null;
@@ -362,4 +390,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ confirmed: true }),
     }),
+
+  listBackups: () => request<{ backups: BackupFileInfo[] }>('/api/admin/backups'),
+  downloadServerBackup: (filename: string) =>
+    downloadProtectedFile(`/api/admin/backups/${encodeURIComponent(filename)}`, filename),
+  deleteServerBackup: (filename: string) =>
+    request<{ ok: boolean; backups: BackupFileInfo[] }>(
+      `/api/admin/backups/${encodeURIComponent(filename)}`,
+      { method: 'DELETE' }
+    ),
+  restoreBackup: (payload: { filename?: string; backupData?: unknown }) =>
+    request<RestoreBackupResponse>('/api/admin/backups/restore', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  saveSchoolProfile: (profile: SchoolProfile) =>
+    request<{ school_profile: SchoolProfile; snapshot: BootstrapSnapshot }>(
+      '/api/admin/school-profile',
+      {
+        method: 'PUT',
+        body: JSON.stringify(profile),
+      }
+    ),
 };

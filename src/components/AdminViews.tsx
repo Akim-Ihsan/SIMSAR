@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { api, type ApplyUpdateResponse, type UpdateStatusResponse } from '../lib/api';
 import { formatDateId, type BootstrapSnapshot, type UserAccount, type UserRole } from '../types/simsar';
+import { BackupRestoreCard } from './BackupRestoreCard';
 
 interface UsersViewProps {
   snapshot: BootstrapSnapshot;
@@ -663,6 +664,9 @@ fi
           </dl>
         </div>
       </div>
+
+      {/* Restore Backup Card */}
+      <BackupRestoreCard onSnapshotUpdate={onSnapshotUpdate} onNotify={onNotify} />
 
       {/* Checklist */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">

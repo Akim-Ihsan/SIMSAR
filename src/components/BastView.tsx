@@ -196,7 +196,7 @@ export function BastView({
         </div>
 
         <div className="bg-white border border-slate-200 rounded-xl p-10 max-w-3xl mx-auto print-surface text-slate-900">
-          <KopSuratResmi />
+          <KopSuratResmi profile={snapshot.school_profile} />
 
           <div className="text-center mt-6">
             <h2 className="font-display text-lg font-bold underline">

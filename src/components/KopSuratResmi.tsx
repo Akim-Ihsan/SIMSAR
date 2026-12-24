@@ -1,14 +1,18 @@
+import { DEFAULT_SCHOOL_PROFILE, type SchoolProfile } from '../types/simsar';
+
 interface KopSuratResmiProps {
   className?: string;
   compact?: boolean;
+  profile?: SchoolProfile;
 }
 
 /**
- * Official letterhead (Kop Surat) for SMK Negeri 1 Geger — Provinsi Jawa Timur.
- * Shared across all printable official documents (BAST, Laporan Inventaris,
- * Lembar Label Barcode, and Riwayat Inventaris).
+ * Official letterhead (Kop Surat) — driven by Pengaturan Profil Sekolah
+ * with SMK Negeri 1 Geger defaults as fallback. Shared across all printable
+ * official documents (BAST, Laporan Inventaris, DIR, Barcode, Riwayat).
  */
-export function KopSuratResmi({ className = '', compact = false }: KopSuratResmiProps) {
+export function KopSuratResmi({ className = '', compact = false, profile }: KopSuratResmiProps) {
+  const p = { ...DEFAULT_SCHOOL_PROFILE, ...(profile || {}) };
   return (
     <header className={`w-full text-black bg-white ${className}`}>
       <div
@@ -16,7 +20,7 @@ export function KopSuratResmi({ className = '', compact = false }: KopSuratResmi
       >
         <img
           src="/images/logo-jatim.png"
-          alt="Lambang Pemerintah Provinsi Jawa Timur"
+          alt={`Lambang ${p.instansi_baris_1}`}
           className={`${
             compact ? 'w-14 h-16' : 'w-20 h-24 sm:w-[88px] sm:h-[108px]'
           } object-contain shrink-0 select-none`}
@@ -30,38 +34,44 @@ export function KopSuratResmi({ className = '', compact = false }: KopSuratResmi
               compact ? 'text-[13px]' : 'text-base sm:text-[21px]'
             } font-normal tracking-[0.04em] uppercase`}
           >
-            Pemerintah Provinsi Jawa Timur
+            {p.instansi_baris_1}
           </div>
-          <div
-            className={`${
-              compact ? 'text-[13px]' : 'text-base sm:text-[20px]'
-            } font-normal tracking-[0.04em] uppercase mt-0.5`}
-          >
-            Dinas Pendidikan
-          </div>
+          {p.instansi_baris_2 && (
+            <div
+              className={`${
+                compact ? 'text-[13px]' : 'text-base sm:text-[20px]'
+              } font-normal tracking-[0.04em] uppercase mt-0.5`}
+            >
+              {p.instansi_baris_2}
+            </div>
+          )}
           <div
             className={`${
               compact ? 'text-[16px]' : 'text-xl sm:text-[26px]'
             } font-black tracking-[0.02em] uppercase mt-0.5`}
           >
-            SMK Negeri 1 Geger
+            {p.nama_sekolah}
           </div>
-          <div
-            className={`${
-              compact ? 'text-[10px]' : 'text-xs sm:text-[13px]'
-            } mt-1 text-slate-900`}
-            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-          >
-            Desa Nglandung, Geger, Kab. Madiun, Jawa Timur 63171
-          </div>
-          <div
-            className={`${
-              compact ? 'text-[9.5px]' : 'text-[11px] sm:text-[12.5px]'
-            } mt-0.5 text-slate-900`}
-            style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
-          >
-            Telepon (0351) 366099, smkn1geger.kab.madiun@gmail.com, www.smkn1geger.sch.id
-          </div>
+          {p.alamat && (
+            <div
+              className={`${
+                compact ? 'text-[10px]' : 'text-xs sm:text-[13px]'
+              } mt-1 text-slate-900`}
+              style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+            >
+              {p.alamat}
+            </div>
+          )}
+          {p.kontak && (
+            <div
+              className={`${
+                compact ? 'text-[9.5px]' : 'text-[11px] sm:text-[12.5px]'
+              } mt-0.5 text-slate-900`}
+              style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+            >
+              {p.kontak}
+            </div>
+          )}
         </div>
         {/* Balance spacer so text sits visually centered across the full page width */}
         <div className={`${compact ? 'w-14' : 'hidden sm:block w-[88px]'} shrink-0`} aria-hidden="true" />

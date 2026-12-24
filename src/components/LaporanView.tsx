@@ -226,7 +226,7 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
 
       {/* Printable Report Surface */}
       <div className="simsar-card p-6 lg:p-8 print-surface space-y-6">
-        <KopSuratResmi />
+        <KopSuratResmi profile={snapshot.school_profile} />
         <div className="text-center -mt-2">
           <h2 className="font-display text-base sm:text-lg font-bold tracking-wide uppercase text-slate-900">
             Laporan Rekapitulasi Inventaris Sarana dan Prasarana
@@ -317,17 +317,31 @@ export function LaporanView({ snapshot, onNotify }: LaporanViewProps) {
         <div className="hidden print:grid grid-cols-2 gap-10 pt-10 text-center text-xs">
           <div>
             <div>Mengetahui,</div>
-            <div>Kepala SMK Negeri 1 Geger</div>
+            <div>Kepala {snapshot.school_profile.nama_sekolah}</div>
             <div className="h-16" />
-            <div className="font-semibold underline">( __________________________ )</div>
-            <div>NIP. ________________________</div>
+            <div className="font-semibold underline">
+              {snapshot.school_profile.kepala_sekolah_nama.trim() || '( __________________________ )'}
+            </div>
+            <div>
+              {snapshot.school_profile.kepala_sekolah_nip.trim()
+                ? `NIP. ${snapshot.school_profile.kepala_sekolah_nip.trim()}`
+                : 'NIP. ________________________'}
+            </div>
           </div>
           <div>
-            <div>Geger, {formatDateId(new Date().toISOString())}</div>
+            <div>
+              {snapshot.school_profile.kota_dokumen || 'Geger'}, {formatDateId(new Date().toISOString())}
+            </div>
             <div>Pengurus Barang / Sarpras</div>
             <div className="h-16" />
-            <div className="font-semibold underline">( __________________________ )</div>
-            <div>NIP. ________________________</div>
+            <div className="font-semibold underline">
+              {snapshot.school_profile.pengurus_barang_nama.trim() || '( __________________________ )'}
+            </div>
+            <div>
+              {snapshot.school_profile.pengurus_barang_nip.trim()
+                ? `NIP. ${snapshot.school_profile.pengurus_barang_nip.trim()}`
+                : 'NIP. ________________________'}
+            </div>
           </div>
         </div>
       </div>

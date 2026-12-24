@@ -187,7 +187,50 @@ export interface BarcodeSequence {
   last_number: number;
 }
 
+export interface SchoolProfile {
+  instansi_baris_1: string;
+  instansi_baris_2: string;
+  nama_sekolah: string;
+  alamat: string;
+  kontak: string;
+  kota_dokumen: string;
+  kepala_sekolah_nama: string;
+  kepala_sekolah_nip: string;
+  waka_sarpras_nama: string;
+  waka_sarpras_nip: string;
+  pengurus_barang_nama: string;
+  pengurus_barang_nip: string;
+  format_nomor_ba: string;
+  catatan_kaki_dir: string;
+}
+
+export const DEFAULT_SCHOOL_PROFILE: SchoolProfile = {
+  instansi_baris_1: 'Pemerintah Provinsi Jawa Timur',
+  instansi_baris_2: 'Dinas Pendidikan',
+  nama_sekolah: 'SMK Negeri 1 Geger',
+  alamat: 'Desa Nglandung, Geger, Kab. Madiun, Jawa Timur 63171',
+  kontak: 'Telepon (0351) 366099, smkn1geger.kab.madiun@gmail.com, www.smkn1geger.sch.id',
+  kota_dokumen: 'Geger',
+  kepala_sekolah_nama: '',
+  kepala_sekolah_nip: '',
+  waka_sarpras_nama: '',
+  waka_sarpras_nip: '',
+  pengurus_barang_nama: '',
+  pengurus_barang_nip: '',
+  format_nomor_ba: 'BAST/{seq}/SARPRAS/{year}',
+  catatan_kaki_dir:
+    'Dilarang memindahkan, merusak, atau mengubah label barang inventaris ruangan tanpa izin tertulis dari Pengurus Barang / Waka Sarpras.',
+};
+
+export function formatNomorBa(template: string, seq: number, year: string): string {
+  const safeTemplate = (template || '').trim() || DEFAULT_SCHOOL_PROFILE.format_nomor_ba;
+  return safeTemplate
+    .replaceAll('{seq}', String(seq).padStart(3, '0'))
+    .replaceAll('{year}', year);
+}
+
 export interface BootstrapSnapshot {
+  school_profile: SchoolProfile;
   users: UserAccount[];
   ruangan: Ruangan[];
   kategori: Kategori[];

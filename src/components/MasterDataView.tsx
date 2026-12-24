@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Download, Edit3, FileSpreadsheet, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, Plus, Printer, Trash2, Upload, X } from 'lucide-react';
 import { api } from '../lib/api';
 import type { BootstrapSnapshot, UserAccount } from '../types/simsar';
 import { ImportExcelModal } from './ImportExcelModal';
@@ -12,6 +12,7 @@ interface MasterDataViewProps {
   currentUser: UserAccount;
   onSnapshotUpdate: (snapshot: BootstrapSnapshot) => void;
   onNotify: (msg: string, tone?: 'success' | 'error') => void;
+  onOpenDir?: (roomId: number) => void;
 }
 
 const META: Record<MasterType, { title: string; subtitle: string; addLabel: string }> = {
@@ -43,6 +44,7 @@ export function MasterDataView({
   currentUser,
   onSnapshotUpdate,
   onNotify,
+  onOpenDir,
 }: MasterDataViewProps) {
   const canEdit =
     currentUser.role === 'admin' ||
@@ -259,7 +261,9 @@ export function MasterDataView({
                 {type !== 'ruangan' && <th className="py-3 px-4">Keterangan</th>}
                 <th className="py-3 px-4 text-right">Dipakai</th>
                 <th className="py-3 px-4">Status</th>
-                {canEdit && <th className="py-3 px-4 text-right">Aksi</th>}
+                {(canEdit || (type === 'ruangan' && Boolean(onOpenDir))) && (
+                  <th className="py-3 px-4 text-right">Aksi</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70">
@@ -302,17 +306,30 @@ export function MasterDataView({
                         {r.aktif ? 'Aktif' : 'Nonaktif'}
                       </span>
                     </td>
-                    {canEdit && (
+                    {(canEdit || (type === 'ruangan' && Boolean(onOpenDir))) && (
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEdit(r)}
-                            className="p-1.5 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
-                            aria-label={`Edit ${label}`}
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
+                          {type === 'ruangan' && onOpenDir && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenDir(id)}
+                              className="h-7 px-2.5 rounded-lg bg-[#ede9fe] hover:bg-[#ddd6fe] text-[#4c1d95] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                              title={`Cetak Daftar Inventaris Ruangan ${label}`}
+                            >
+                              <Printer className="w-3 h-3" />
+                              DIR
+                            </button>
+                          )}
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openEdit(r)}
+                              className="p-1.5 rounded text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                              aria-label={`Edit ${label}`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {canDelete && (
                             <button
                               type="button"

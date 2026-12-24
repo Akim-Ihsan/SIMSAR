@@ -15,11 +15,12 @@ import type {
   Kepemilikan,
   KondisiBarang,
   Ruangan,
+  SchoolProfile,
   SumberDana,
   UserAccount,
   UserRole,
 } from '../src/types/simsar';
-import { computeKondisi, getInventarisQualityIssues } from '../src/types/simsar';
+import { computeKondisi, DEFAULT_SCHOOL_PROFILE, getInventarisQualityIssues } from '../src/types/simsar';
 
 export interface StoredUser extends UserAccount {
   password_hash: string;
@@ -44,6 +45,7 @@ export interface SimsarDatabase {
   berita_acara_detail: BeritaAcaraDetail[];
   inventaris_riwayat: InventarisRiwayat[];
   barcode_sequences: BarcodeSequence[];
+  school_profile?: SchoolProfile;
 }
 
 function tryEnsureWritableDir(dir: string): boolean {
@@ -92,11 +94,13 @@ function resolveDataDir(): string {
 
 export const DATA_DIR = resolveDataDir();
 export const UPLOAD_DIR = path.resolve(DATA_DIR, 'uploads');
-const DB_FILE = path.resolve(DATA_DIR, 'simsar-store.json');
+export const BACKUP_DIR = path.resolve(DATA_DIR, 'backups');
+export const DB_FILE = path.resolve(DATA_DIR, 'simsar-store.json');
 
 function ensureDirs(): void {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+  if (!fs.existsSync(BACKUP_DIR)) fs.mkdirSync(BACKUP_DIR, { recursive: true });
 }
 
 function nowIso(): string {
@@ -223,6 +227,7 @@ function createInitialDb(): SimsarDatabase {
     berita_acara_detail: [],
     inventaris_riwayat: [],
     barcode_sequences: [],
+    school_profile: { ...DEFAULT_SCHOOL_PROFILE },
   };
 }
 
@@ -326,6 +331,10 @@ export function buildSnapshot(db: SimsarDatabase, requesterRole: UserRole): Boot
         }));
 
   return {
+    school_profile: {
+      ...DEFAULT_SCHOOL_PROFILE,
+      ...(db.school_profile || {}),
+    },
     users,
     ruangan: db.ruangan,
     kategori: db.kategori,

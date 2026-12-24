@@ -9,6 +9,7 @@ import {
   Barcode,
   Building2,
   CheckSquare,
+  ClipboardList,
   FileBarChart2,
   History,
   Layers,
@@ -19,6 +20,7 @@ import {
   Plus,
   Search,
   Server,
+  Settings,
   ShieldCheck,
   Tag,
   Users,
@@ -31,12 +33,14 @@ import { BarcodeCenterView } from './components/BarcodeCenterView';
 import { BastView } from './components/BastView';
 import { CommandPalette, type NavPage } from './components/CommandPalette';
 import { DashboardView } from './components/DashboardView';
+import { DirView } from './components/DirView';
 import { InventarisDetailDrawer } from './components/InventarisDetailDrawer';
 import { InventarisFormModal } from './components/InventarisFormModal';
 import { InventarisListView } from './components/InventarisListView';
 import { LaporanView } from './components/LaporanView';
 import { MasterDataView } from './components/MasterDataView';
 import { RiwayatView } from './components/RiwayatView';
+import { SchoolProfileView } from './components/SchoolProfileView';
 import { VerifikasiView } from './components/VerifikasiView';
 import { api, setSessionToken } from './lib/api';
 import type {
@@ -58,7 +62,9 @@ const PAGE_LABELS: Record<NavPage, { group: string; label: string }> = {
   'sumber-dana': { group: 'Master Data', label: 'Sumber Dana' },
   kepemilikan: { group: 'Master Data', label: 'Kepemilikan' },
   laporan: { group: 'Laporan', label: 'Laporan Inventaris' },
+  dir: { group: 'Laporan', label: 'DIR Ruangan' },
   users: { group: 'Administrasi', label: 'Pengguna & Akses' },
+  'profil-sekolah': { group: 'Administrasi', label: 'Profil Sekolah' },
   deployment: { group: 'Administrasi', label: 'Deployment & Backup' },
 };
 
@@ -88,6 +94,7 @@ export default function App() {
   const [initialRoomFilter, setInitialRoomFilter] = useState<number | null>(null);
   const [bastPreselectIds, setBastPreselectIds] = useState<number[]>([]);
   const [barcodePreselectIds, setBarcodePreselectIds] = useState<number[]>([]);
+  const [dirRoomId, setDirRoomId] = useState<number | null>(null);
   const [loadingSample, setLoadingSample] = useState(false);
 
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -225,7 +232,10 @@ export default function App() {
     },
     {
       title: 'Laporan',
-      items: [{ id: 'laporan', label: 'Laporan Inventaris', icon: FileBarChart2 }],
+      items: [
+        { id: 'laporan', label: 'Laporan Inventaris', icon: FileBarChart2 },
+        { id: 'dir', label: 'DIR Ruangan', icon: ClipboardList },
+      ],
     },
     ...(isAdmin
       ? [
@@ -233,6 +243,7 @@ export default function App() {
             title: 'Administrasi',
             items: [
               { id: 'users' as NavPage, label: 'Pengguna & Akses', icon: Users },
+              { id: 'profil-sekolah' as NavPage, label: 'Profil Sekolah', icon: Settings },
               { id: 'deployment' as NavPage, label: 'Deployment & Backup', icon: Server },
             ],
           },
@@ -543,15 +554,36 @@ export default function App() {
               currentUser={currentUser}
               onSnapshotUpdate={setSnapshot}
               onNotify={notify}
+              onOpenDir={(roomId) => {
+                setDirRoomId(roomId);
+                setPage('dir');
+              }}
             />
           )}
 
           {page === 'laporan' && <LaporanView snapshot={snapshot} onNotify={notify} />}
 
+          {page === 'dir' && (
+            <DirView
+              snapshot={snapshot}
+              initialRoomId={dirRoomId}
+              onClearInitialRoom={() => setDirRoomId(null)}
+              onNotify={notify}
+            />
+          )}
+
           {page === 'users' && isAdmin && (
             <UsersView
               snapshot={snapshot}
               currentUser={currentUser}
+              onSnapshotUpdate={setSnapshot}
+              onNotify={notify}
+            />
+          )}
+
+          {page === 'profil-sekolah' && isAdmin && (
+            <SchoolProfileView
+              snapshot={snapshot}
               onSnapshotUpdate={setSnapshot}
               onNotify={notify}
             />
