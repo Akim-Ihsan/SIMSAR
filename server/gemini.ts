@@ -26,7 +26,9 @@ export type ScanNotaResult = z.infer<typeof scanNotaResultSchema>;
 function getClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY belum tersedia di server. Periksa panel Settings > Secrets.');
+    throw new Error(
+      'Fitur Scan Nota memerlukan GEMINI_API_KEY pada file .env di server. Tambahkan kunci tersebut di /var/www/simsar-app/.env lalu restart layanan simsar (atau isi data barang secara manual di bawah).'
+    );
   }
   return new GoogleGenAI({
     apiKey,
